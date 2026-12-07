@@ -1,0 +1,11 @@
+Origin: opencode-v
+Label: opencode-v
+Suite: stable
+Codename: stable
+Version: 1.0
+Architectures: aarch64
+Components: main
+Description: opencode-v APT repository for Termux
+SignWith: yes
+DebOverride: override.stable
+DscOverride: dscoverride.stable
