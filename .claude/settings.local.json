@@ -51,7 +51,8 @@
       "Bash(gh repo *)",
       "Bash(git commit -m 'ci: add GitHub Actions workflows for opencode-v *)",
       "Bash(git init *)",
-      "Bash(git commit -m 'feat: opencode-v - Native OpenCode Installer for Termux *)"
+      "Bash(git commit -m 'feat: opencode-v - Native OpenCode Installer for Termux *)",
+      "Bash(git commit -m 'feat: auto-version detection from GitHub API *)"
     ]
   }
 }

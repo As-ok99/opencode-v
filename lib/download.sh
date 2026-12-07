@@ -6,6 +6,9 @@ DL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$DL_DIR/env.sh"
 source "$DL_DIR/logging.sh"
 
+# Initialize version (fetch from GitHub API or fallback to VERSION file)
+init_version
+
 # Global temp dir for cleanup trap
 DOWNLOAD_TMP_DIR=""
 
