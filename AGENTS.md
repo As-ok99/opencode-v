@@ -123,16 +123,17 @@ Validation: ต้องตรวจว่า Q3 ไม่ชนกับ comman
 ├── VERSION                    # 1.0.0
 ├── LICENSE                    # MIT
 ├── README.md                  # ภาษาไทย (Phase 3)
-├── install.sh                 # entrypoint หลัก
-├── update.sh                  # อัปเดตเฉพาะ target binary
+├── install.sh                 # entrypoint หลัก (5 steps: env, deps, download, compile, completions)
+├── update.sh                  # อัปเดตเฉพาะ target binary (auto-version from GitHub API)
 ├── uninstall.sh               # ลบสะอาด
 ├── lib/
 │   ├── env.sh                 # SSOT: paths, names, constants (OT_* namespace)
 │   ├── colors.sh              # ANSI codes
 │   ├── logging.sh             # [OK]/[INFO]/[WARN]/[ERROR] + banner
 │   ├── deps.sh                # arch check + glibc-repo + glibc
-│   ├── download.sh            # GitHub API + SHA256 + extract + wrapper
-│   └── compile.sh             # clang build helper.c
+│   ├── download.sh            # GitHub API + SHA256 + extract + Serve-Guardian wrapper
+│   ├── compile.sh             # clang build helper.c (OT_* macros)
+│   └── completions.sh         # bash/zsh/fish shell completions generator
 └── src/
     └── helper.c               # native bootstrapper (Full Sanitizer)
 ```
@@ -223,6 +224,43 @@ SERVEEOF
 }
 ```
 
+lib/completions.sh — Shell Completions Generator (bash/zsh/fish)
+
+```bash
+generate_completions() {
+    local shell="${1:-}"
+    local output_dir="${2:-$OT_PREFIX/share/bash-completion/completions}"
+
+    case "$shell" in
+        bash)
+            mkdir -p "$output_dir"
+            generate_bash_completion > "$output_dir/opencode"
+            log_ok "Bash completion installed to $output_dir/opencode"
+            ;;
+        zsh)
+            mkdir -p "$output_dir"
+            generate_zsh_completion > "$output_dir/_opencode"
+            log_ok "Zsh completion installed to $output_dir/_opencode"
+            ;;
+        fish)
+            mkdir -p "$output_dir"
+            generate_fish_completion > "$output_dir/opencode.fish"
+            log_ok "Fish completion installed to $output_dir/opencode.fish"
+            ;;
+        all)
+            generate_completions bash "$output_dir"
+            generate_completions zsh "$output_dir"
+            generate_completions fish "$output_dir"
+            ;;
+        *)
+            log_err "Unknown shell: $shell. Use: bash, zsh, fish, or all"
+            return 1
+            ;;
+    esac
+    return 0
+}
+```
+
 lib/compile.sh — Clang Build with OT_* Macros
 
 ```bash
@@ -234,7 +272,7 @@ clang -O2 -Wall -Wextra -Werror \
     "$SCRIPT_DIR/../src/helper.c" -o "$OT_PREFIX/bin/$OT_CMD_NAME"
 ```
 
-install.sh — 4-Step Pipeline with Error Trap
+install.sh — 5-Step Pipeline with Error Trap
 
 ```bash
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -243,15 +281,17 @@ source "$SCRIPT_DIR/lib/logging.sh"
 source "$SCRIPT_DIR/lib/deps.sh"
 source "$SCRIPT_DIR/lib/download.sh"
 source "$SCRIPT_DIR/lib/compile.sh"
+source "$SCRIPT_DIR/lib/completions.sh"
 
 trap 'on_error $LINENO' ERR
 
 main() {
     print_banner
-    log_info "[1/4] Checking environment..."; check_env; log_ok "[1/4] ..."
-    log_info "[2/4] Installing dependencies..."; install_deps; log_ok "[2/4] ..."
-    log_info "[3/4] Downloading binary..."; download_bin; log_ok "[3/4] ..."
-    log_info "[4/4] Compiling native bootstrapper..."; compile_helper; log_ok "[4/4] ..."
+    log_info "[1/5] Checking environment..."; check_env; log_ok "[1/5] ..."
+    log_info "[2/5] Installing dependencies..."; install_deps; log_ok "[2/5] ..."
+    log_info "[3/5] Downloading binary..."; download_bin; log_ok "[3/5] ..."
+    log_info "[4/5] Compiling native bootstrapper..."; compile_helper; log_ok "[4/5] ..."
+    log_info "[5/5] Generating shell completions..."; generate_completions all; log_ok "[5/5] ..."
 }
 ```
 

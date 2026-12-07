@@ -8,6 +8,7 @@ source "$SCRIPT_DIR/lib/logging.sh"
 source "$SCRIPT_DIR/lib/deps.sh"
 source "$SCRIPT_DIR/lib/download.sh"
 source "$SCRIPT_DIR/lib/compile.sh"
+source "$SCRIPT_DIR/lib/completions.sh"
 
 on_error() {
     local line="$1"
@@ -20,21 +21,25 @@ main() {
     print_banner
     log_info "Starting installation for $OT_PROJECT_NAME (v$OT_VERSION)..."
 
-    log_info "[1/4] Checking environment..."
+    log_info "[1/5] Checking environment..."
     check_env
-    log_ok "[1/4] Environment check passed."
+    log_ok "[1/5] Environment check passed."
 
-    log_info "[2/4] Installing dependencies..."
+    log_info "[2/5] Installing dependencies..."
     install_deps
-    log_ok "[2/4] Dependencies installed."
+    log_ok "[2/5] Dependencies installed."
 
-    log_info "[3/4] Downloading binary..."
+    log_info "[3/5] Downloading binary..."
     download_bin
-    log_ok "[3/4] Binary downloaded and extracted."
+    log_ok "[3/5] Binary downloaded and extracted."
 
-    log_info "[4/4] Compiling native bootstrapper..."
+    log_info "[4/5] Compiling native bootstrapper..."
     compile_helper
-    log_ok "[4/4] Native bootstrapper compiled."
+    log_ok "[4/5] Native bootstrapper compiled."
+
+    log_info "[5/5] Generating shell completions..."
+    generate_completions all
+    log_ok "[5/5] Shell completions generated."
 
     log_ok "$OT_PROJECT_NAME installed successfully! Run '$OT_CMD_NAME' to use it."
 }

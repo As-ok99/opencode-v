@@ -52,7 +52,10 @@
       "Bash(git commit -m 'ci: add GitHub Actions workflows for opencode-v *)",
       "Bash(git init *)",
       "Bash(git commit -m 'feat: opencode-v - Native OpenCode Installer for Termux *)",
-      "Bash(git commit -m 'feat: auto-version detection from GitHub API *)"
+      "Bash(git commit -m 'feat: auto-version detection from GitHub API *)",
+      "Bash(git push *)",
+      "Bash(pkill -f \"install.sh\")",
+      "Bash(git commit -m 'docs: update README.md and AGENTS.md with completions, auto-version, full specs *)"
     ]
   }
 }
