@@ -69,13 +69,13 @@ jobs:
 
             <h2>Architecture</h2>
             <pre>
-┌─────────────────────────────────────────────┐
-│  Modular Shell (install/update/uninstall)   │
-│              ↓                              │
-│  Native C Bootstrapper (execve + glibc)     │
-│              ↓                              │
-│  OpenCode (ARM64 binary)                    │
-└─────────────────────────────────────────────┘
+          ┌─────────────────────────────────────────────┐
+          │  Modular Shell (install/update/uninstall)   │
+          │              ↓                              │
+          │  Native C Bootstrapper (execve + glibc)     │
+          │              ↓                              │
+          │  OpenCode (ARM64 binary)                    │
+          └─────────────────────────────────────────────┘
             </pre>
 
             <h2>Links</h2>

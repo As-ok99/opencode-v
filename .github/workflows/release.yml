@@ -19,7 +19,7 @@ jobs:
 
       - name: Install build tools
         run: |
-          apt-get update && apt-get install -y clang
+          sudo apt-get update && sudo apt-get install -y clang
 
       - name: Compile helper.c
         run: |
@@ -28,15 +28,13 @@ jobs:
             -DOT_LIB_DIR="/data/data/com.termux/files/usr/lib/opencode-v/lib" \
             -DCMD_NAME="opencode" \
             -DPREFIX="/data/data/com.termux/files/usr" \
-            opencode-v/src/helper.c -o opencode
-        working-directory: ./opencode-v
+            src/helper.c -o opencode
 
       - name: Verify binary
         run: |
           test -f opencode
           test -x opencode
           file opencode
-        working-directory: ./opencode-v
 
       - name: Extract version from tag
         id: version

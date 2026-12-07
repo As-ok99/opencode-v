@@ -37,7 +37,7 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          apt-get update && apt-get install -y \
+          sudo apt-get update && sudo apt-get install -y \
             dpkg-dev \
             debhelper \
             clang \
@@ -92,17 +92,17 @@ jobs:
           PKG_DIR="pkg-${PACKAGE_NAME}_${VERSION}_${ARCH}"
 
           cat > "$PKG_DIR/data/data/com.termux/files/usr/lib/opencode-v/bin/serve" << 'SERVEEOF'
-#!/data/data/com.termux/files/usr/bin/env bash
-SCRIPT_DIR="/data/data/com.termux/files/usr/lib/opencode-v/bin"
-LD_PATH="/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1"
+          #!/data/data/com.termux/files/usr/bin/env bash
+          SCRIPT_DIR="/data/data/com.termux/files/usr/lib/opencode-v/bin"
+          LD_PATH="/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1"
 
-unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_DEBUG_OUTPUT \
-      LD_BIND_NOW LD_PROFILE LD_ASSUME_KERNEL GLIBC_TUNABLES
+          unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_DEBUG_OUTPUT \
+          LD_BIND_NOW LD_PROFILE LD_ASSUME_KERNEL GLIBC_TUNABLES
 
-export OPENCODE_DISABLE_FILEWATCHER=1
+          export OPENCODE_DISABLE_FILEWATCHER=1
 
-exec "$LD_PATH" --library-path "$SCRIPT_DIR:/data/data/com.termux/files/usr/glibc/lib" "$SCRIPT_DIR/opencode" serve "$@"
-SERVEEOF
+          exec "$LD_PATH" --library-path "$SCRIPT_DIR:/data/data/com.termux/files/usr/glibc/lib" "$SCRIPT_DIR/opencode" serve "$@"
+          SERVEEOF
           chmod +x "$PKG_DIR/data/data/com.termux/files/usr/lib/opencode-v/bin/serve"
 
       - name: Generate shell completions
@@ -112,86 +112,86 @@ SERVEEOF
 
           # Bash completion
           cat > "$PKG_DIR/data/data/com.termux/files/usr/share/bash-completion/completions/opencode" << 'EOF'
-# opencode-v bash completion
-_opencode_v_complete() {
-    local cur prev opts
-    COMPREPLY=()
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD-1]}"
-    opts="--help --version --completions serve debug auth mcp plugin models stats mini run session service reload machine pair upgrade update uninstall"
-    case "${prev}" in
-        --completions) COMPREPLY=( $(compgen -W "bash zsh fish" -- ${cur}) ); return 0 ;;
-        --log-level) COMPREPLY=( $(compgen -W "all trace debug info warn warning error fatal none" -- ${cur}) ); return 0 ;;
-        --server) COMPREPLY=( $(compgen -W "http://127.0.0.1:4096" -- ${cur}) ); return 0 ;;
-        debug) COMPREPLY=( $(compgen -W "agents config heap-dump paths" -- ${cur}) ); return 0 ;;
-        auth) COMPREPLY=( $(compgen -W "list login logout" -- ${cur}) ); return 0 ;;
-        mcp) COMPREPLY=( $(compgen -W "list add remove" -- ${cur}) ); return 0 ;;
-        plugin) COMPREPLY=( $(compgen -W "install list remove" -- ${cur}) ); return 0 ;;
-        session) COMPREPLY=( $(compgen -W "list delete" -- ${cur}) ); return 0 ;;
-        service) COMPREPLY=( $(compgen -W "start restart status stop get" -- ${cur}) ); return 0 ;;
-        machine) COMPREPLY=( $(compgen -W "list add remove" -- ${cur}) ); return 0 ;;
-    esac
-    COMPREPLY=( $(compgen -W "${opts}" -- ${cur}) )
-    return 0
-}
-complete -F _opencode_v_complete opencode
-EOF
+          # opencode-v bash completion
+          _opencode_v_complete() {
+          local cur prev opts
+          COMPREPLY=()
+          cur="${COMP_WORDS[COMP_CWORD]}"
+          prev="${COMP_WORDS[COMP_CWORD-1]}"
+          opts="--help --version --completions serve debug auth mcp plugin models stats mini run session service reload machine pair upgrade update uninstall"
+          case "${prev}" in
+          --completions) COMPREPLY=( $(compgen -W "bash zsh fish" -- ${cur}) ); return 0 ;;
+          --log-level) COMPREPLY=( $(compgen -W "all trace debug info warn warning error fatal none" -- ${cur}) ); return 0 ;;
+          --server) COMPREPLY=( $(compgen -W "http://127.0.0.1:4096" -- ${cur}) ); return 0 ;;
+          debug) COMPREPLY=( $(compgen -W "agents config heap-dump paths" -- ${cur}) ); return 0 ;;
+          auth) COMPREPLY=( $(compgen -W "list login logout" -- ${cur}) ); return 0 ;;
+          mcp) COMPREPLY=( $(compgen -W "list add remove" -- ${cur}) ); return 0 ;;
+          plugin) COMPREPLY=( $(compgen -W "install list remove" -- ${cur}) ); return 0 ;;
+          session) COMPREPLY=( $(compgen -W "list delete" -- ${cur}) ); return 0 ;;
+          service) COMPREPLY=( $(compgen -W "start restart status stop get" -- ${cur}) ); return 0 ;;
+          machine) COMPREPLY=( $(compgen -W "list add remove" -- ${cur}) ); return 0 ;;
+          esac
+          COMPREPLY=( $(compgen -W "${opts}" -- ${cur}) )
+          return 0
+          }
+          complete -F _opencode_v_complete opencode
+          EOF
 
           # Zsh completion
           cat > "$PKG_DIR/data/data/com.termux/files/usr/share/bash-completion/completions/_opencode" << 'EOF'
-# opencode-v zsh completion
-#compdef opencode
-_opencode_v() {
-    local -a commands
-    local -a global_opts
-    global_opts=('--help[Show help]' '--version[Show version]' '--completions[Print completion]:shell:(bash zsh fish)' '--log-level[Log level]:level:(all trace debug info warn warning error fatal none)' '--server[Server URL]:url:' '--auto[Auto-approve]' '--continue[Continue session]' '--session[Session ID]:session:' '--prompt[Prompt]:prompt:' '--wizard[Wizard mode]')
-    commands=('serve:Start API server' 'upgrade:Upgrade' 'uninstall:Uninstall' 'acp:Start ACP' 'api:API request' 'debug:Debug tools' 'auth:Manage auth' 'mcp:Manage MCP' 'plugin:Manage plugins' 'models:List models' 'stats:Show stats' 'mini:Mini interface' 'run:Run with message' 'session:Manage sessions' 'service:Manage service' 'reload:Reload config' 'machine:Manage machines' 'pair:Pair links')
-    if (( CURRENT == 2 )); then _describe -t commands 'commands' commands; _describe -t opts 'options' global_opts; return; fi
-    case "${words[2]}" in
-        --completions) _values 'shell' 'bash' 'zsh' 'fish' ;;
-        --log-level) _values 'level' 'all' 'trace' 'debug' 'info' 'warn' 'warning' 'error' 'fatal' 'none' ;;
-        debug) _values 'cmd' 'agents' 'config' 'heap-dump' 'paths' ;;
-        auth) _values 'cmd' 'list' 'login' 'logout' ;;
-        mcp) _values 'cmd' 'list' 'add' 'remove' ;;
-        plugin) _values 'cmd' 'install' 'list' 'remove' ;;
-        session) _values 'cmd' 'list' 'delete' ;;
-        service) _values 'cmd' 'start' 'restart' 'status' 'stop' 'get' ;;
-        machine) _values 'cmd' 'list' 'add' 'remove' ;;
-        *) _describe -t commands 'commands' commands; _describe -t opts 'options' global_opts ;;
-    esac
-}
-_opencode_v "$@"
-EOF
+          # opencode-v zsh completion
+          #compdef opencode
+          _opencode_v() {
+          local -a commands
+          local -a global_opts
+          global_opts=('--help[Show help]' '--version[Show version]' '--completions[Print completion]:shell:(bash zsh fish)' '--log-level[Log level]:level:(all trace debug info warn warning error fatal none)' '--server[Server URL]:url:' '--auto[Auto-approve]' '--continue[Continue session]' '--session[Session ID]:session:' '--prompt[Prompt]:prompt:' '--wizard[Wizard mode]')
+          commands=('serve:Start API server' 'upgrade:Upgrade' 'uninstall:Uninstall' 'acp:Start ACP' 'api:API request' 'debug:Debug tools' 'auth:Manage auth' 'mcp:Manage MCP' 'plugin:Manage plugins' 'models:List models' 'stats:Show stats' 'mini:Mini interface' 'run:Run with message' 'session:Manage sessions' 'service:Manage service' 'reload:Reload config' 'machine:Manage machines' 'pair:Pair links')
+          if (( CURRENT == 2 )); then _describe -t commands 'commands' commands; _describe -t opts 'options' global_opts; return; fi
+          case "${words[2]}" in
+          --completions) _values 'shell' 'bash' 'zsh' 'fish' ;;
+          --log-level) _values 'level' 'all' 'trace' 'debug' 'info' 'warn' 'warning' 'error' 'fatal' 'none' ;;
+          debug) _values 'cmd' 'agents' 'config' 'heap-dump' 'paths' ;;
+          auth) _values 'cmd' 'list' 'login' 'logout' ;;
+          mcp) _values 'cmd' 'list' 'add' 'remove' ;;
+          plugin) _values 'cmd' 'install' 'list' 'remove' ;;
+          session) _values 'cmd' 'list' 'delete' ;;
+          service) _values 'cmd' 'start' 'restart' 'status' 'stop' 'get' ;;
+          machine) _values 'cmd' 'list' 'add' 'remove' ;;
+          *) _describe -t commands 'commands' commands; _describe -t opts 'options' global_opts ;;
+          esac
+          }
+          _opencode_v "$@"
+          EOF
 
           # Fish completion
           cat > "$PKG_DIR/data/data/com.termux/files/usr/share/bash-completion/completions/opencode.fish" << 'EOF'
-# opencode-v fish completion
-function __fish_opencode_v_needs_command
-    set -l cmd (commandline -opc)
-    if test (count $cmd) -eq 1 -o $cmd[1] = "opencode"; return 0; end
-    return 1
-end
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -a "serve upgrade uninstall acp api debug auth mcp plugin models stats mini run session service reload machine pair"
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -l help -d "Show help"
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -l version -d "Show version"
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -l completions -d "Print completion" -a "bash zsh fish"
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -l log-level -d "Log level" -a "all trace debug info warn warning error fatal none"
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -l standalone -d "Private server"
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -l server -d "Server URL"
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -l auto -d "Auto-approve"
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -l continue -d "Continue session" -s c
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -l session -d "Session ID" -s s
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -l prompt -d "Prompt" -s p
-complete -c opencode -n "__fish_opencode_v_needs_command" -f -l wizard -d "Wizard mode"
-complete -c opencode -n "__fish_seen_subcommand_from serve" -f -a "upgrade uninstall acp api debug auth mcp plugin models stats mini run session service reload machine pair"
-complete -c opencode -n "__fish_seen_subcommand_from debug" -f -a "agents config heap-dump paths"
-complete -c opencode -n "__fish_seen_subcommand_from auth" -f -a "list login logout"
-complete -c opencode -n "__fish_seen_subcommand_from mcp" -f -a "list add remove"
-complete -c opencode -n "__fish_seen_subcommand_from plugin" -f -a "install list remove"
-complete -c opencode -n "__fish_seen_subcommand_from session" -f -a "list delete"
-complete -c opencode -n "__fish_seen_subcommand_from service" -f -a "start restart status stop get"
-complete -c opencode -n "__fish_seen_subcommand_from machine" -f -a "list add remove"
-EOF
+          # opencode-v fish completion
+          function __fish_opencode_v_needs_command
+          set -l cmd (commandline -opc)
+          if test (count $cmd) -eq 1 -o $cmd[1] = "opencode"; return 0; end
+          return 1
+          end
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -a "serve upgrade uninstall acp api debug auth mcp plugin models stats mini run session service reload machine pair"
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -l help -d "Show help"
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -l version -d "Show version"
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -l completions -d "Print completion" -a "bash zsh fish"
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -l log-level -d "Log level" -a "all trace debug info warn warning error fatal none"
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -l standalone -d "Private server"
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -l server -d "Server URL"
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -l auto -d "Auto-approve"
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -l continue -d "Continue session" -s c
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -l session -d "Session ID" -s s
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -l prompt -d "Prompt" -s p
+          complete -c opencode -n "__fish_opencode_v_needs_command" -f -l wizard -d "Wizard mode"
+          complete -c opencode -n "__fish_seen_subcommand_from serve" -f -a "upgrade uninstall acp api debug auth mcp plugin models stats mini run session service reload machine pair"
+          complete -c opencode -n "__fish_seen_subcommand_from debug" -f -a "agents config heap-dump paths"
+          complete -c opencode -n "__fish_seen_subcommand_from auth" -f -a "list login logout"
+          complete -c opencode -n "__fish_seen_subcommand_from mcp" -f -a "list add remove"
+          complete -c opencode -n "__fish_seen_subcommand_from plugin" -f -a "install list remove"
+          complete -c opencode -n "__fish_seen_subcommand_from session" -f -a "list delete"
+          complete -c opencode -n "__fish_seen_subcommand_from service" -f -a "start restart status stop get"
+          complete -c opencode -n "__fish_seen_subcommand_from machine" -f -a "list add remove"
+          EOF
 
       - name: Create DEBIAN/control
         run: |
@@ -199,24 +199,24 @@ EOF
           PKG_DIR="pkg-${PACKAGE_NAME}_${VERSION}_${ARCH}"
 
           cat > "$PKG_DIR/DEBIAN/control" << EOF
-Package: ${PACKAGE_NAME}
-Version: ${VERSION}
-Architecture: ${ARCH}
-Maintainer: As-ok99 <asok99.ok@my.com>
-Depends: glibc, glibc-repo, clang, curl, tar
-Section: devel
-Priority: optional
-Homepage: https://github.com/As-ok99/opencode-v
-Description: Native OpenCode installer for Termux (ARM64)
- Native OpenCode installer for Termux with glibc compatibility layer.
- Features:
-  - Auto-version detection from GitHub API
-  - Serve-Guardian wrapper for Android file watcher stability
-  - Full environment sanitization (LD_PRELOAD, etc.)
-  - SHA256 verified downloads
-  - Shell completions (bash, zsh, fish)
-  - Clean install/update/uninstall
-EOF
+          Package: ${PACKAGE_NAME}
+          Version: ${VERSION}
+          Architecture: ${ARCH}
+          Maintainer: As-ok99 <asok99.ok@my.com>
+          Depends: glibc, glibc-repo, clang, curl, tar
+          Section: devel
+          Priority: optional
+          Homepage: https://github.com/As-ok99/opencode-v
+          Description: Native OpenCode installer for Termux (ARM64)
+          Native OpenCode installer for Termux with glibc compatibility layer.
+          Features:
+          - Auto-version detection from GitHub API
+          - Serve-Guardian wrapper for Android file watcher stability
+          - Full environment sanitization (LD_PRELOAD, etc.)
+          - SHA256 verified downloads
+          - Shell completions (bash, zsh, fish)
+          - Clean install/update/uninstall
+          EOF
 
       - name: Create DEBIAN/postinst
         run: |
@@ -224,14 +224,14 @@ EOF
           PKG_DIR="pkg-${PACKAGE_NAME}_${VERSION}_${ARCH}"
 
           cat > "$PKG_DIR/DEBIAN/postinst" << 'EOF'
-#!/bin/bash
-set -e
-# Update shell completions
-if command -v opencode >/dev/null 2>&1; then
-    echo "opencode-v installed successfully!"
-    echo "Run 'opencode' to start."
-fi
-EOF
+          #!/bin/bash
+          set -e
+          # Update shell completions
+          if command -v opencode >/dev/null 2>&1; then
+          echo "opencode-v installed successfully!"
+          echo "Run 'opencode' to start."
+          fi
+          EOF
           chmod +x "$PKG_DIR/DEBIAN/postinst"
 
       - name: Create DEBIAN/prerm
@@ -240,15 +240,15 @@ EOF
           PKG_DIR="pkg-${PACKAGE_NAME}_${VERSION}_${ARCH}"
 
           cat > "$PKG_DIR/DEBIAN/prerm" << 'EOF'
-#!/bin/bash
-set -e
-# Clean up on removal
-rm -f /data/data/com.termux/files/usr/bin/opencode
-rm -rf /data/data/com.termux/files/usr/lib/opencode-v
-rm -f /data/data/com.termux/files/usr/share/bash-completion/completions/opencode
-rm -f /data/data/com.termux/files/usr/share/bash-completion/completions/_opencode
-rm -f /data/data/com.termux/files/usr/share/bash-completion/completions/opencode.fish
-EOF
+          #!/bin/bash
+          set -e
+          # Clean up on removal
+          rm -f /data/data/com.termux/files/usr/bin/opencode
+          rm -rf /data/data/com.termux/files/usr/lib/opencode-v
+          rm -f /data/data/com.termux/files/usr/share/bash-completion/completions/opencode
+          rm -f /data/data/com.termux/files/usr/share/bash-completion/completions/_opencode
+          rm -f /data/data/com.termux/files/usr/share/bash-completion/completions/opencode.fish
+          EOF
           chmod +x "$PKG_DIR/DEBIAN/prerm"
 
       - name: Build .deb package
@@ -307,16 +307,16 @@ EOF
 
           # Generate Release file
           cat > dists/stable/Release << EOF
-Origin: opencode-v
-Label: opencode-v
-Suite: stable
-Codename: stable
-Version: 1.0
-Architectures: aarch64
-Components: main
-Description: opencode-v APT repository for Termux
-Date: $(date -Ru)
-EOF
+          Origin: opencode-v
+          Label: opencode-v
+          Suite: stable
+          Codename: stable
+          Version: 1.0
+          Architectures: aarch64
+          Components: main
+          Description: opencode-v APT repository for Termux
+          Date: $(date -Ru)
+          EOF
 
           # Sign Release file
           gpg --default-key $(gpg --list-secret-keys --with-colons | awk -F: '/^sec/ {print $5; exit}') \
