@@ -74,13 +74,54 @@ run_doctor() {
         check_fail "Termux PREFIX not set or invalid"
     fi
 
+    # Check available libc variants based on installed variant
+    local has_glibc=false
+    local has_musl=false
+
     # Check glibc
     if [[ -d "$PREFIX/glibc" && -f "$PREFIX/glibc/lib/ld-linux-aarch64.so.1" ]]; then
-        check_pass "glibc installed: $PREFIX/glibc"
+        has_glibc=true
         local glibc_version=$("$PREFIX/glibc/lib/ld-linux-aarch64.so.1" --version 2>/dev/null | head -1 || echo "unknown")
+        check_pass "glibc installed: $PREFIX/glibc"
         check_info "glibc version: $glibc_version"
+    fi
+
+    # Check musl (look in standard paths AND check binary for musl interpreter)
+    local musl_ld=""
+    if [[ -f "$PREFIX/lib/ld-musl-aarch64.so.1" ]]; then
+        musl_ld="$PREFIX/lib/ld-musl-aarch64.so.1"
+    elif [[ -f "$OT_BIN_DIR/../lib/ld-musl-aarch64.so.1" ]]; then
+        musl_ld="$OT_BIN_DIR/../lib/ld-musl-aarch64.so.1"
+    fi
+
+    if [[ -n "$musl_ld" ]] && "$musl_ld" --version >/dev/null 2>&1; then
+        has_musl=true
+        check_pass "musl libc available and working"
+        check_info "musl libc: available"
     else
-        check_fail "glibc not found at $PREFIX/glibc"
+        # For musl variant, the musl libc is statically linked into the binary
+        # Check if we're running musl variant by testing the binary directly
+        if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
+            # For musl variant, the binary is statically linked with musl
+            # Test by running --version directly (no dynamic linker needed)
+            if "$OT_BIN_DIR/opencode" --version >/dev/null 2>&1; then
+                has_musl=true
+                check_pass "musl libc available (statically linked in binary)"
+                check_info "musl libc: available (statically linked in binary)"
+            else
+                # This shouldn't happen if variant is musl, but handle gracefully
+                check_warn "musl variant configured but binary doesn't use musl interpreter"
+            fi
+        else
+            check_info "musl libc not found in standard paths (optional for glibc variant)"
+        fi
+    fi
+
+    # At least one libc must be available
+    if [[ "$has_glibc" == "false" && "$has_musl" == "false" ]]; then
+        check_fail "No libc found (need glibc or musl)"
+    else
+        check_pass "At least one libc available (glibc: $has_glibc, musl: $has_musl)"
     fi
 
     # Check required binaries
@@ -113,8 +154,26 @@ run_doctor() {
         # Check main opencode binary
         if [[ -f "$OT_BIN_DIR/opencode" && -x "$OT_BIN_DIR/opencode" ]]; then
             check_pass "opencode binary: $OT_BIN_DIR/opencode"
-            local bin_version=$("$PREFIX/glibc/lib/ld-linux-aarch64.so.1" --library-path "$OT_BIN_DIR:$PREFIX/glibc/lib" "$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
-            check_info "Binary version: $bin_version"
+
+            # Use correct dynamic linker based on variant
+            local ld_path="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
+            local lib_path="$PREFIX/glibc/lib"
+            if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
+                ld_path="$PREFIX/lib/ld-musl-aarch64.so.1"
+                lib_path="$PREFIX/lib"
+            fi
+
+            local bin_version="unknown"
+            # For musl variant, the binary is statically linked with musl and can run directly
+            # For glibc variant, use glibc dynamic linker
+            if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
+                local bin_version=$("$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
+            else
+                local ld_path="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
+                local lib_path="$PREFIX/glibc/lib"
+                local bin_version=$("$ld_path" --library-path "$OT_BIN_DIR:$PREFIX/glibc/lib" "$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
+            fi
+            check_info "Binary version: $bin_version (variant: ${OT_VARIANT:-glibc})"
         else
             check_fail "opencode binary missing or not executable"
         fi
@@ -171,9 +230,22 @@ run_doctor() {
 
     # Check VERSION file
     local script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    if [[ -f "$script_dir/../VERSION" ]]; then
-        local file_version=$(cat "$script_dir/../VERSION")
-        check_pass "VERSION file: $file_version"
+    local version_file=""
+    # Check multiple possible locations
+    for path in \
+        "$script_dir/../VERSION" \
+        "$script_dir/../../VERSION" \
+        "${OT_PREFIX:-/data/data/com.termux/files/usr}/lib/opencode-v/VERSION" \
+        "${OT_PREFIX:-/data/data/com.termux/files/usr}/share/opencode-v/VERSION" \
+        "$OT_PREFIX/lib/opencode-v/VERSION"; do
+        if [[ -f "$path" ]]; then
+            version_file="$path"
+            break
+        fi
+    done
+    if [[ -n "$version_file" ]]; then
+        local file_version=$(cat "$version_file")
+        check_pass "VERSION file: $file_version (at $version_file)"
     else
         check_warn "VERSION file not found"
     fi
@@ -182,11 +254,21 @@ run_doctor() {
     if command -v curl >/dev/null 2>&1; then
         local latest_version=$(curl -sSL "https://api.github.com/repos/$OT_GH_REPO/releases/latest" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4 | sed 's/^v//' || echo "")
         if [[ -n "$latest_version" ]]; then
-            local installed_version=$("$OT_PREFIX/bin/$OT_CMD_NAME" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || echo "")
-            if [[ "$installed_version" == "$latest_version" ]]; then
-                check_pass "Version up-to-date: $installed_version (latest: $latest_version)"
+            local installed_version="unknown"
+            # For musl variant, the binary is statically linked and can run directly
+            if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
+                installed_version=$("$OT_BIN_DIR/opencode" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || echo "")
             else
+                local ld_path="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
+                local lib_path="$PREFIX/glibc/lib"
+                local installed_version=$("$ld_path" --library-path "$OT_BIN_DIR:$lib_path" "$OT_BIN_DIR/opencode" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || echo "")
+            fi
+            if [[ -n "$installed_version" && "$installed_version" == "$latest_version" ]]; then
+                check_pass "Version up-to-date: $installed_version (latest: $latest_version)"
+            elif [[ -n "$installed_version" ]]; then
                 check_warn "Update available: installed=$installed_version, latest=$latest_version"
+            else
+                check_info "Could not determine installed version"
             fi
         else
             check_info "Could not check latest version (offline?)"
@@ -220,13 +302,46 @@ run_doctor() {
     if [[ -f "$OT_BIN_DIR/serve" && -x "$OT_BIN_DIR/serve" ]]; then
         check_pass "Serve wrapper exists and executable"
 
-        # Quick test if serve starts (non-blocking)
-        local serve_pid=""
-        (cd /data/data/com.termux/files/home && bash "$OT_BIN_DIR/serve" >/dev/null 2>&1 & serve_pid=$!; sleep 2; kill $serve_pid 2>/dev/null; wait $serve_pid 2>/dev/null) && {
-            check_pass "Serve wrapper starts without immediate error"
-        } || {
-            check_warn "Serve wrapper test failed (may need manual test)"
-        }
+        # Determine expected dynamic linker based on variant
+        local expected_ld="ld-linux-aarch64.so.1"
+        local expected_lib="glibc"
+        if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
+            expected_ld="ld-musl-aarch64.so.1"
+            expected_lib="musl"
+        fi
+
+        # Validate wrapper content (check for required patterns)
+        # For musl variant (static binary), skip dynamic linker checks but keep env sanitization
+        if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
+            # Musl: static binary, no dynamic linker needed
+            if grep -q "OPENCODE_DISABLE_FILEWATCHER=1" "$OT_BIN_DIR/serve" && \
+               grep -q "unset LD_PRELOAD" "$OT_BIN_DIR/serve"; then
+                check_pass "Serve wrapper has correct environment sanitization (musl static)"
+            else
+                check_warn "Serve wrapper missing required environment sanitization"
+            fi
+        else
+            # Glibc: needs dynamic linker
+            if grep -q "OPENCODE_DISABLE_FILEWATCHER=1" "$OT_BIN_DIR/serve" && \
+               grep -q "$expected_ld" "$OT_BIN_DIR/serve" && \
+               grep -q "unset LD_PRELOAD" "$OT_BIN_DIR/serve"; then
+                check_pass "Serve wrapper has correct environment sanitization"
+            else
+                check_warn "Serve wrapper missing required environment sanitization"
+            fi
+        fi
+
+        # Check if wrapper uses correct dynamic linker (glibc only)
+        if [[ "${OT_VARIANT:-glibc}" == "glibc" ]]; then
+            if grep -q "$expected_ld" "$OT_BIN_DIR/serve" && \
+               grep -q "library-path" "$OT_BIN_DIR/serve"; then
+                check_pass "Serve wrapper uses $expected_lib dynamic linker correctly"
+            else
+                check_warn "Serve wrapper may not use $expected_lib dynamic linker correctly"
+            fi
+        else
+            check_info "Serve wrapper dynamic linker check skipped (musl static binary)"
+        fi
     else
         check_warn "Serve wrapper not available for test"
     fi
