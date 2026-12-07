@@ -35,10 +35,16 @@ download_bin() {
 
     log_info "Verifying SHA256 checksum..."
     local expected_hash
-    expected_hash="$(grep "opencode-linux-arm64.tar.gz" "$sums_file" | awk '{print $1}')"
+    # Determine asset name based on variant
+    local asset_name="opencode-linux-arm64.tar.gz"
+    if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
+        asset_name="opencode-linux-arm64-musl.tar.gz"
+    fi
+    local expected_hash
+    expected_hash="$(grep "$asset_name" "$sums_file" | awk '{print $1}')"
 
     if [[ -z "$expected_hash" ]]; then
-        log_err "Failed to find opencode-linux-arm64.tar.gz in $OT_SUMS_URL"
+        log_err "Failed to find $asset_name in $OT_SUMS_URL"
         exit 1
     fi
 
@@ -64,20 +70,32 @@ download_bin() {
     fi
 
     # ========================================================================
-    # INSTALL SERVE-GUARDIAN WRAPPER
-    # ========================================================================
-    # Disables file watcher to prevent inotify errors on Android
-    # Unsets problematic environment variables from Termux-exec
-    # Uses glibc dynamic linker for proper execution
+    # INSTALL SERVE-GUARDIAN WRAPPER (dynamically detects variant at runtime)
     # ========================================================================
     cat > "$OT_BIN_DIR/serve" << 'SERVEEOF'
 #!/data/data/com.termux/files/usr/bin/env bash
 # Serve-Guardian: Wrapper for opencode serve
 # Disables file watcher to prevent inotify errors on Android
-# Sanitizes environment for glibc compatibility
+# Sanitizes environment for glibc/musl compatibility
+# Dynamically detects variant at runtime
 
 SCRIPT_DIR="/data/data/com.termux/files/usr/lib/opencode-v/bin"
-LD_PATH="/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1"
+PREFIX="/data/data/com.termux/files/usr"
+
+# Detect variant at runtime
+if [[ -f "$PREFIX/lib/ld-musl-aarch64.so.1" ]] || [[ -f "$PREFIX/lib/libc.musl-aarch64.so.1" ]]; then
+    # Verify musl dynamic linker actually works
+    if "$PREFIX/lib/ld-musl-aarch64.so.1" --version >/dev/null 2>&1; then
+        LD_PATH="$PREFIX/lib/ld-musl-aarch64.so.1"
+        LIB_PATH="$PREFIX/lib"
+    else
+        LD_PATH="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
+        LIB_PATH="$PREFIX/glibc/lib"
+    fi
+else
+    LD_PATH="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
+    LIB_PATH="$PREFIX/glibc/lib"
+fi
 
 # Unset Termux-injected environment variables that break glibc/musl
 unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_DEBUG_OUTPUT \
@@ -86,8 +104,8 @@ unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_DEBUG_OUTPUT \
 # Disable file watcher for Android/Termux stability
 export OPENCODE_DISABLE_FILEWATCHER=1
 
-# Execute via glibc dynamic linker
-exec "$LD_PATH" --library-path "$SCRIPT_DIR:/data/data/com.termux/files/usr/glibc/lib" "$SCRIPT_DIR/opencode" serve "$@"
+# Execute via dynamic linker
+exec "$LD_PATH" --library-path "$SCRIPT_DIR:$LIB_PATH" "$SCRIPT_DIR/opencode" serve "$@"
 SERVEEOF
     chmod +x "$OT_BIN_DIR/serve"
 
@@ -111,4 +129,18 @@ SERVEEOF
     fi
 
     log_ok "Doctor script and lib installed."
+
+    # Copy migrate.sh to the parent directory (so helper.c can find it at OT_BIN_DIR/../migrate.sh)
+    if [[ -f "$DL_DIR/migrate.sh" ]]; then
+        cp "$DL_DIR/migrate.sh" "$OT_BIN_DIR/../migrate.sh"
+        chmod +x "$OT_BIN_DIR/../migrate.sh"
+    fi
+
+    # Copy migrate.sh to lib directory (so helper.c can find it at OT_BIN_DIR/../lib/migrate.sh)
+    if [[ -f "$DL_DIR/migrate.sh" ]]; then
+        cp "$DL_DIR/migrate.sh" "$parent_dir/lib/migrate.sh"
+        chmod +x "$parent_dir/lib/migrate.sh"
+    fi
+
+    log_ok "Migrate script installed."
 }

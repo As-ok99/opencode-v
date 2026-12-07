@@ -9,7 +9,14 @@ source "$COMPILE_DIR/logging.sh"
 compile_helper() {
     log_info "Compiling helper bootstrapper..."
 
+    # Pass variant to compiler as numeric define (0=glibc, 1=musl)
+    local variant_define=0
+    if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
+        variant_define=1
+    fi
+
     clang -O2 -Wall -Wextra -Werror \
+        -DOT_VARIANT_MUSL=$variant_define \
         -DOT_BIN_DIR="\"$OT_BIN_DIR\"" \
         -DOT_LIB_DIR="\"$OT_LIB_DIR\"" \
         -DCMD_NAME="\"$OT_CMD_NAME\"" \
@@ -17,5 +24,5 @@ compile_helper() {
         "$COMPILE_DIR/../src/helper.c" -o "$OT_PREFIX/bin/$OT_CMD_NAME"
 
     chmod +x "$OT_PREFIX/bin/$OT_CMD_NAME"
-    log_ok "Helper compiled and installed to $OT_PREFIX/bin/$OT_CMD_NAME"
+    log_ok "Helper compiled and installed to $OT_PREFIX/bin/$OT_CMD_NAME (variant: ${OT_VARIANT:-glibc})"
 }

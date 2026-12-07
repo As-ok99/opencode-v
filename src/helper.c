@@ -3,6 +3,7 @@
 #include <unistd.h>
 #include <string.h>
 #include <errno.h>
+#include <fcntl.h>
 
 /* These macros are provided via compiler flags in compile.sh */
 #ifndef OT_BIN_DIR
@@ -15,15 +16,57 @@
 #define OT_PREFIX "/data/data/com.termux/files/usr"
 #endif
 
+/* Target binary path */
+#define TARGET_BIN OT_BIN_DIR "/opencode"
+/* Base directory for scripts */
+#define SCRIPT_BASE OT_BIN_DIR "/.."
+
+/* Detect variant at runtime */
+int is_musl_variant() {
+    const char *prefix = OT_PREFIX;
+    char path[256];
+
+    /* Check if musl dynamic linker exists and works */
+    snprintf(path, sizeof(path), "%s/lib/ld-musl-aarch64.so.1", prefix);
+    if (access(path, F_OK) == 0) {
+        if (access(path, X_OK) == 0) {
+            return 1;
+        }
+    }
+
+    /* Check for musl libc and verify dynamic linker works */
+    snprintf(path, sizeof(path), "%s/lib/libc.musl-aarch64.so.1", prefix);
+    if (access(path, F_OK) == 0) {
+        char ld_check_path[256];
+        snprintf(ld_check_path, sizeof(ld_check_path), "%s/lib/ld-musl-aarch64.so.1", prefix);
+        if (access(ld_check_path, X_OK) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
-    const char *target_bin = OT_BIN_DIR "/opencode";
-    const char *ld_path = OT_PREFIX "/glibc/lib/ld-linux-aarch64.so.1";
+    /* Determine variant at runtime */
+    int is_musl = is_musl_variant();
+
+    char ld_path[256];
+    char lib_path[256];
+
+    if (is_musl) {
+        snprintf(ld_path, sizeof(ld_path), "%s/lib/ld-musl-aarch64.so.1", OT_PREFIX);
+        snprintf(lib_path, sizeof(lib_path), "%s/lib", OT_PREFIX);
+    } else {
+        snprintf(ld_path, sizeof(ld_path), "%s/glibc/lib/ld-linux-aarch64.so.1", OT_PREFIX);
+        snprintf(lib_path, sizeof(lib_path), "%s/glibc/lib", OT_PREFIX);
+    }
 
     /* Handle custom subcommands before execve */
     if (argc > 1) {
         if (strcmp(argv[1], "doctor") == 0) {
             /* Run doctor script with bash directly (not through dynamic linker) */
-            char *doctor_script = OT_BIN_DIR "/../doctor.sh";
+            char doctor_script[256];
+            snprintf(doctor_script, sizeof(doctor_script), "%s/doctor.sh", SCRIPT_BASE);
             char *bash_path = "/data/data/com.termux/files/usr/bin/bash";
             char *new_argv[3];
             new_argv[0] = bash_path;
@@ -47,6 +90,36 @@ int main(int argc, char *argv[]) {
             fprintf(stderr, "Error: Failed to execute doctor: %s\n", strerror(errno));
             return 127;
         }
+        else if (strcmp(argv[1], "migrate") == 0) {
+            /* Run migrate script with bash directly (not through dynamic linker) */
+            char migrate_script[256];
+            snprintf(migrate_script, sizeof(migrate_script), "%s/lib/migrate.sh", SCRIPT_BASE);
+            char *bash_path = "/data/data/com.termux/files/usr/bin/bash";
+            char *new_argv[argc + 1];
+            new_argv[0] = bash_path;
+            new_argv[1] = migrate_script;
+            for (int i = 2; i < argc; i++) {
+                new_argv[i] = argv[i];
+            }
+            new_argv[argc] = NULL;
+
+            /* Sanitize environment for migrate script */
+            unsetenv("LD_PRELOAD");
+            unsetenv("LD_LIBRARY_PATH");
+            unsetenv("LD_AUDIT");
+            unsetenv("LD_DEBUG");
+            unsetenv("LD_DEBUG_OUTPUT");
+            unsetenv("LD_BIND_NOW");
+            unsetenv("LD_PROFILE");
+            unsetenv("LD_ASSUME_KERNEL");
+            unsetenv("GLIBC_TUNABLES");
+
+            setenv("SSL_CERT_FILE", OT_PREFIX "/etc/tls/cert.pem", 1);
+
+            execv(bash_path, new_argv);
+            fprintf(stderr, "Error: Failed to execute migrate: %s\n", strerror(errno));
+            return 127;
+        }
     }
 
     /* ========================================================================
@@ -66,9 +139,20 @@ int main(int argc, char *argv[]) {
     unsetenv("GLIBC_TUNABLES");
 
     /* ========================================================================
-     * SET GLIBC-COMPATIBLE ENVIRONMENT
+     * SET ENVIRONMENT COMPATIBLE WITH VARIANT
      * ======================================================================== */
-    setenv("LD_LIBRARY_PATH", OT_LIB_DIR ":" OT_BIN_DIR ":" OT_PREFIX "/glibc/lib", 1);
+    /* Use already declared ld_path and lib_path from lines 51-52 */
+    if (is_musl) {
+        snprintf(ld_path, sizeof(ld_path), "%s/lib/ld-musl-aarch64.so.1", OT_PREFIX);
+        snprintf(lib_path, sizeof(lib_path), "%s/lib", OT_PREFIX);
+    } else {
+        snprintf(ld_path, sizeof(ld_path), "%s/glibc/lib/ld-linux-aarch64.so.1", OT_PREFIX);
+        snprintf(lib_path, sizeof(lib_path), "%s/glibc/lib", OT_PREFIX);
+    }
+
+    char ld_library_path[512];
+    snprintf(ld_library_path, sizeof(ld_library_path), "%s:%s:%s", OT_LIB_DIR, OT_BIN_DIR, lib_path);
+    setenv("LD_LIBRARY_PATH", ld_library_path, 1);
     setenv("TERM", "xterm-256color", 1);
     setenv("COLORTERM", "truecolor", 1);
     setenv("SSL_CERT_FILE", OT_PREFIX "/etc/tls/cert.pem", 1);
@@ -90,8 +174,8 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    new_argv[0] = (char *)ld_path;
-    new_argv[1] = (char *)target_bin;
+    new_argv[0] = ld_path;
+    new_argv[1] = (char *)OT_BIN_DIR "/opencode";
 
     for (int i = 1; i < argc; i++) {
         new_argv[i + 1] = argv[i];
@@ -99,11 +183,11 @@ int main(int argc, char *argv[]) {
     new_argv[argc + 1] = NULL;
 
     /* ========================================================================
-     * EXECUTE USING GLIBC DYNAMIC LINKER
+     * EXECUTE USING DYNAMIC LINKER (glibc or musl)
      * ======================================================================== */
     execv(ld_path, new_argv);
 
     /* If execv returns, it means an error occurred */
-    fprintf(stderr, "Error: Failed to execute %s: %s\n", target_bin, strerror(errno));
+    fprintf(stderr, "Error: Failed to execute %s: %s\n", OT_BIN_DIR "/opencode", strerror(errno));
     return 127;
 }
