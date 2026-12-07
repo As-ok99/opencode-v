@@ -31,7 +31,8 @@ init_version() {
     if [[ -z "$OT_VERSION" ]]; then
         if ! fetch_latest_version; then
             # Fallback to VERSION file - check multiple locations
-            local script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+            local script_dir
+            script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
             local version_file=""
 
             # Check multiple possible locations for VERSION file
@@ -47,7 +48,8 @@ init_version() {
             done
 
             if [[ -n "$version_file" ]]; then
-                export OT_VERSION="$(cat "$version_file")"
+                OT_VERSION="$(cat "$version_file")"
+                export OT_VERSION
             fi
         fi
     fi
@@ -114,7 +116,8 @@ init_version() {
     if [[ -z "$OT_VERSION" ]]; then
         if ! fetch_latest_version; then
             # Fallback to VERSION file - check multiple locations
-            local script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+            local script_dir
+            script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
             local version_file=""
 
             # Check multiple possible locations for VERSION file
@@ -130,14 +133,16 @@ init_version() {
             done
 
             if [[ -n "$version_file" ]]; then
-                export OT_VERSION="$(cat "$version_file")"
+                OT_VERSION="$(cat "$version_file")"
+                export OT_VERSION
             fi
         fi
     fi
 
     # Auto-detect variant if not explicitly set
     if [[ -z "${OT_VARIANT:-}" || "${OT_VARIANT}" == "auto" ]]; then
-        export OT_VARIANT="$(detect_best_variant)"
+        OT_VARIANT="$(detect_best_variant)"
+        export OT_VARIANT
     fi
 
     # Set URLs based on version and variant

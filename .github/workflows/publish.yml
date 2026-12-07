@@ -97,6 +97,9 @@ jobs:
     name: Deploy to GitHub Pages
     needs: publish-docs
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

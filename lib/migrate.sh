@@ -11,10 +11,8 @@ source "$LIB_DIR/env.sh"
 source "$LIB_DIR/logging.sh"
 
 # Colors for output
-RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
 NC='\033[0m'
 
 # Config paths
@@ -38,7 +36,8 @@ init_migrate() {
 log_migration() {
     local level="$1"
     local message="$2"
-    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+    local timestamp
+    timestamp=$(date '+%Y-%m-%d %H:%M:%S')
     echo "[$timestamp] [$level] $message" >> "$MIGRATION_LOG"
 }
 
@@ -49,13 +48,15 @@ detect_config_version() {
         return 0
     fi
 
-    local version=$(jq -r '.schema_version // "1.0.0"' "$CONFIG_FILE" 2>/dev/null || echo "1.0.0")
+    local version
+    version=$(jq -r '.schema_version // "1.0.0"' "$CONFIG_FILE" 2>/dev/null || echo "1.0.0")
     echo "$version"
 }
 
 # Check if migration is needed
 check_migration_needed() {
-    local current_version=$(detect_config_version)
+    local current_version
+    current_version=$(detect_config_version)
     if [[ "$current_version" == "$CURRENT_SCHEMA_VERSION" ]]; then
         return 1  # No migration needed
     elif [[ "$current_version" == "none" ]]; then
@@ -67,7 +68,8 @@ check_migration_needed() {
 
 # Create backup of current config
 create_backup() {
-    local backup_name="config_$(date '+%Y%m%d_%H%M%S').json.bak"
+    local backup_name
+    backup_name="config_$(date '+%Y%m%d_%H%M%S').json.bak"
     local backup_path="$BACKUP_DIR/$backup_name"
 
     if [[ -f "$CONFIG_FILE" ]]; then
@@ -104,7 +106,8 @@ list_backups() {
         return 0
     fi
 
-    local backups=($(ls -1t "$BACKUP_DIR"/config_*.json.bak 2>/dev/null))
+    local backups
+    mapfile -t backups < <(ls -1t "$BACKUP_DIR"/config_*.json.bak 2>/dev/null)
     if [[ ${#backups[@]} -eq 0 ]]; then
         log_info "No backups found"
         return 0
@@ -112,9 +115,12 @@ list_backups() {
 
     echo "Available backups:"
     for backup in "${backups[@]}"; do
-        local basename=$(basename "$backup")
-        local timestamp=$(echo "$basename" | sed 's/config_\(.*\)\.json\.bak/\1/' | sed 's/_/ /')
-        local size=$(du -h "$backup" | cut -f1)
+        local basename
+        basename=$(basename "$backup")
+        local timestamp
+        timestamp=$(echo "$basename" | sed 's/config_\(.*\)\.json\.bak/\1/' | sed 's/_/ /')
+        local size
+        size=$(du -h "$backup" | cut -f1)
         echo "  $basename ($size) - $timestamp"
     done
 }
@@ -182,7 +188,8 @@ run_migration() {
 
     init_migrate
 
-    local current_version=$(detect_config_version)
+    local current_version
+    current_version=$(detect_config_version)
 
     if [[ "$current_version" == "none" ]]; then
         log_info "No existing config found. Creating default config..."
@@ -278,7 +285,8 @@ run_migration() {
         fi
 
         # Verify schema version
-        local new_version=$(jq -r '.schema_version' "$temp_output" 2>/dev/null)
+        local new_version
+        new_version=$(jq -r '.schema_version' "$temp_output" 2>/dev/null)
         if [[ "$new_version" != "$CURRENT_SCHEMA_VERSION" ]]; then
             log_err "Migration failed: version mismatch (expected $CURRENT_SCHEMA_VERSION, got $new_version)"
             return 1
@@ -299,7 +307,8 @@ run_migration() {
 
 # Create default config
 create_default_config() {
-    local config='{
+    local config
+    config='{
         "schema_version": "'$CURRENT_SCHEMA_VERSION'",
         "migration_history": [{
             "from": "none",
@@ -357,7 +366,8 @@ verify_config() {
         return 1
     fi
 
-    local version=$(detect_config_version)
+    local version
+    version=$(detect_config_version)
     log_ok "Config is valid JSON"
     log_info "Schema version: $version"
 
@@ -376,7 +386,8 @@ verify_config() {
 # Show migration status
 show_status() {
     init_migrate
-    local current_version=$(detect_config_version)
+    local current_version
+    current_version=$(detect_config_version)
 
     echo "=========================================="
     echo "  Migration Status"

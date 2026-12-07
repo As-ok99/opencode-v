@@ -119,11 +119,12 @@ SERVEEOF
 
     # Copy lib directory (env.sh, logging.sh) for doctor.sh
     local parent_dir="$OT_BIN_DIR/.."
-    cp -r "$DL_DIR" "$parent_dir/lib"
+    cp -a "$DL_DIR" "$parent_dir/lib"
     chmod +x "$parent_dir/lib/env.sh" "$parent_dir/lib/logging.sh"
 
     # Copy VERSION file
-    local script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    local script_dir
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     if [[ -f "$script_dir/../VERSION" ]]; then
         cp "$script_dir/../VERSION" "$parent_dir/VERSION"
     fi

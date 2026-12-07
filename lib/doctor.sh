@@ -81,7 +81,8 @@ run_doctor() {
     # Check glibc
     if [[ -d "$PREFIX/glibc" && -f "$PREFIX/glibc/lib/ld-linux-aarch64.so.1" ]]; then
         has_glibc=true
-        local glibc_version=$("$PREFIX/glibc/lib/ld-linux-aarch64.so.1" --version 2>/dev/null | head -1 || echo "unknown")
+        local glibc_version
+        glibc_version=$("$PREFIX/glibc/lib/ld-linux-aarch64.so.1" --version 2>/dev/null | head -1 || echo "unknown")
         check_pass "glibc installed: $PREFIX/glibc"
         check_info "glibc version: $glibc_version"
     fi
@@ -141,7 +142,8 @@ run_doctor() {
     # Check main binary
     if [[ -f "$OT_PREFIX/bin/$OT_CMD_NAME" && -x "$OT_PREFIX/bin/$OT_CMD_NAME" ]]; then
         check_pass "Main bootstrapper: $OT_PREFIX/bin/$OT_CMD_NAME"
-        local version=$("$OT_PREFIX/bin/$OT_CMD_NAME" --version 2>/dev/null | head -1 || echo "unknown")
+        local version
+        version=$("$OT_PREFIX/bin/$OT_CMD_NAME" --version 2>/dev/null | head -1 || echo "unknown")
         check_info "Installed version: $version"
     else
         check_fail "Main bootstrapper missing or not executable: $OT_PREFIX/bin/$OT_CMD_NAME"
@@ -167,11 +169,13 @@ run_doctor() {
             # For musl variant, the binary is statically linked with musl and can run directly
             # For glibc variant, use glibc dynamic linker
             if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
-                local bin_version=$("$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
+                local bin_version
+                bin_version=$("$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
             else
                 local ld_path="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
                 local lib_path="$PREFIX/glibc/lib"
-                local bin_version=$("$ld_path" --library-path "$OT_BIN_DIR:$PREFIX/glibc/lib" "$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
+                local bin_version
+                bin_version=$("$ld_path" --library-path "$OT_BIN_DIR:$PREFIX/glibc/lib" "$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
             fi
             check_info "Binary version: $bin_version (variant: ${OT_VARIANT:-glibc})"
         else
@@ -186,7 +190,8 @@ run_doctor() {
         fi
 
         # Count files
-        local file_count=$(find "$OT_BIN_DIR" -type f | wc -l)
+        local file_count
+        file_count=$(find "$OT_BIN_DIR" -type f | wc -l)
         check_info "Files in $OT_BIN_DIR: $file_count"
     else
         check_fail "Binary directory missing: $OT_BIN_DIR"
@@ -229,7 +234,8 @@ run_doctor() {
     echo "=========================================="
 
     # Check VERSION file
-    local script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    local script_dir
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     local version_file=""
     # Check multiple possible locations
     for path in \
@@ -244,7 +250,8 @@ run_doctor() {
         fi
     done
     if [[ -n "$version_file" ]]; then
-        local file_version=$(cat "$version_file")
+        local file_version
+        file_version=$(cat "$version_file")
         check_pass "VERSION file: $file_version (at $version_file)"
     else
         check_warn "VERSION file not found"
@@ -252,7 +259,8 @@ run_doctor() {
 
     # Check installed version vs latest
     if command -v curl >/dev/null 2>&1; then
-        local latest_version=$(curl -sSL "https://api.github.com/repos/$OT_GH_REPO/releases/latest" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4 | sed 's/^v//' || echo "")
+        local latest_version
+        latest_version=$(curl -sSL "https://api.github.com/repos/$OT_GH_REPO/releases/latest" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4 | sed 's/^v//' || echo "")
         if [[ -n "$latest_version" ]]; then
             local installed_version="unknown"
             # For musl variant, the binary is statically linked and can run directly
@@ -261,7 +269,8 @@ run_doctor() {
             else
                 local ld_path="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
                 local lib_path="$PREFIX/glibc/lib"
-                local installed_version=$("$ld_path" --library-path "$OT_BIN_DIR:$lib_path" "$OT_BIN_DIR/opencode" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || echo "")
+                local installed_version
+                installed_version=$("$ld_path" --library-path "$OT_BIN_DIR:$lib_path" "$OT_BIN_DIR/opencode" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || echo "")
             fi
             if [[ -n "$installed_version" && "$installed_version" == "$latest_version" ]]; then
                 check_pass "Version up-to-date: $installed_version (latest: $latest_version)"

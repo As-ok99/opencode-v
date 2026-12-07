@@ -24,10 +24,10 @@ jobs:
       - name: Compile helper.c
         run: |
           clang -O2 -Wall -Wextra -Werror \
-            -DOT_BIN_DIR="/data/data/com.termux/files/usr/lib/opencode-v/bin" \
-            -DOT_LIB_DIR="/data/data/com.termux/files/usr/lib/opencode-v/lib" \
-            -DCMD_NAME="opencode" \
-            -DPREFIX="/data/data/com.termux/files/usr" \
+            -DOT_BIN_DIR='"/data/data/com.termux/files/usr/lib/opencode-v/bin"' \
+            -DOT_LIB_DIR='"/data/data/com.termux/files/usr/lib/opencode-v/lib"' \
+            -DCMD_NAME='"opencode"' \
+            -DPREFIX='"/data/data/com.termux/files/usr"' \
             src/helper.c -o opencode
 
       - name: Verify binary

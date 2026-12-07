@@ -80,10 +80,10 @@ jobs:
           PKG_DIR="pkg-${PACKAGE_NAME}_${VERSION}_${ARCH}"
 
           clang -O2 -Wall -Wextra -Werror \
-            -DOT_BIN_DIR="/data/data/com.termux/files/usr/lib/opencode-v/bin" \
-            -DOT_LIB_DIR="/data/data/com.termux/files/usr/lib/opencode-v/lib" \
-            -DCMD_NAME="opencode" \
-            -DPREFIX="/data/data/com.termux/files/usr" \
+            -DOT_BIN_DIR='"/data/data/com.termux/files/usr/lib/opencode-v/bin"' \
+            -DOT_LIB_DIR='"/data/data/com.termux/files/usr/lib/opencode-v/lib"' \
+            -DCMD_NAME='"opencode"' \
+            -DPREFIX='"/data/data/com.termux/files/usr"' \
             src/helper.c -o "$PKG_DIR/data/data/com.termux/files/usr/bin/opencode"
 
       - name: Create Serve-Guardian wrapper
