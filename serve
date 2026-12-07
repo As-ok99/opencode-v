@@ -1,0 +1,4 @@
+#!/data/data/com.termux/files/usr/bin/env bash
+# Serve-Guardian: This file will be overwritten during install
+# Run install.sh to generate the proper version with path resolution
+echo "Run ./install.sh to install the package"

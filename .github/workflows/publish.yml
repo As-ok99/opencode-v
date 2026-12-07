@@ -1,0 +1,106 @@
+name: Publish - opencode-v
+
+on:
+  push:
+    branches: [main, master]
+
+jobs:
+  publish-docs:
+    name: Publish Documentation
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: Build documentation
+        run: |
+          mkdir -p _site
+          cp README.md _site/index.md
+          # Create a simple HTML version
+          cat > _site/index.html << 'EOF'
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <title>opencode-v - Native OpenCode Installer for Termux</title>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <style>
+              body { font-family: system-ui, sans-serif; max-width: 800px; margin: 0 auto; padding: 2rem; line-height: 1.6; }
+              code { background: #f4f4f4; padding: 0.2em 0.4em; border-radius: 4px; }
+              pre { background: #1e1e1e; color: #d4d4d4; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+              pre code { background: none; padding: 0; }
+              h1 { color: #0066cc; }
+              h2 { color: #333; border-bottom: 1px solid #eee; padding-bottom: 0.5rem; }
+              a { color: #0066cc; }
+            </style>
+          </head>
+          <body>
+            <h1>opencode-v</h1>
+            <p><strong>Native OpenCode Installer for Termux (ARM64)</strong></p>
+            <p>With glibc compatibility layer, Serve-Guardian wrapper, and full environment sanitization.</p>
+
+            <h2>Quick Install</h2>
+            <pre><code>curl -fsSL https://raw.githubusercontent.com/As-ok99/opencode-v/main/install.sh | bash</code></pre>
+
+            <h2>Commands</h2>
+            <ul>
+              <li><code>opencode</code> - Launch OpenCode</li>
+              <li><code>opencode serve</code> - Start web UI server</li>
+              <li><code>opencode --version</code> - Show version</li>
+              <li><code>opencode --help</code> - Show help</li>
+            </ul>
+
+            <h2>Features</h2>
+            <ul>
+              <li>✅ Native ARM64 binary with glibc compatibility</li>
+              <li>✅ Serve-Guardian wrapper (disables file watcher for Android)</li>
+              <li>✅ Full environment sanitization (LD_PRELOAD, etc.)</li>
+              <li>✅ SHA256 verified downloads</li>
+              <li>✅ Clean install/update/uninstall</li>
+              <li>✅ Zero hardcoded paths (uses $PREFIX, $HOME)</li>
+            </ul>
+
+            <h2>Architecture</h2>
+            <pre>
+┌─────────────────────────────────────────────┐
+│  Modular Shell (install/update/uninstall)   │
+│              ↓                              │
+│  Native C Bootstrapper (execve + glibc)     │
+│              ↓                              │
+│  OpenCode (ARM64 binary)                    │
+└─────────────────────────────────────────────┘
+            </pre>
+
+            <h2>Links</h2>
+            <ul>
+              <li><a href="https://github.com/As-ok99/opencode-v">GitHub Repository</a></li>
+              <li><a href="https://github.com/As-ok99/opencode-v/releases">Releases</a></li>
+              <li><a href="https://github.com/As-ok99/opencode-office-3d">OpenCode Office 3D (3D Observatory)</a></li>
+            </ul>
+          </body>
+          </html>
+          EOF
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: publish-docs
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

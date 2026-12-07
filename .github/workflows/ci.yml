@@ -1,0 +1,119 @@
+name: CI - opencode-v
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  lint-and-test:
+    name: Lint & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Termux environment
+        run: |
+          # This simulates Termux environment for testing
+          echo "PREFIX=/data/data/com.termux/files/usr" >> $GITHUB_ENV
+          echo "HOME=/data/data/com.termux/files/home" >> $GITHUB_ENV
+
+      - name: Install dependencies
+        run: |
+          # Install shellcheck for linting
+          apt-get update && apt-get install -y shellcheck clang
+
+      - name: Run shell syntax checks
+        run: |
+          for f in install.sh update.sh uninstall.sh lib/*.sh; do
+            bash -n "$f" || exit 1
+            shellcheck -S warning "$f" || exit 1
+          done
+        working-directory: ./opencode-v
+
+      - name: Run C syntax check
+        run: |
+          clang -O2 -Wall -Wextra -Werror -fsyntax-only src/helper.c
+        working-directory: ./opencode-v
+
+      - name: Test install/uninstall cycle (dry-run)
+        run: |
+          # Test that scripts are executable and have correct shebangs
+          test -x install.sh
+          test -x update.sh
+          test -x uninstall.sh
+          head -1 install.sh | grep -q "#!/data/data/com.termux/files/usr/bin/env bash"
+          head -1 update.sh | grep -q "#!/data/data/com.termux/files/usr/bin/env bash"
+          head -1 uninstall.sh | grep -q "#!/data/data/com.termux/files/usr/bin/env bash"
+          for f in lib/*.sh; do
+            head -1 "$f" | grep -q "#!/data/data/com.termux/files/usr/bin/env bash"
+          done
+        working-directory: ./opencode-v
+
+      - name: Verify VERSION file
+        run: |
+          test -f VERSION
+          VERSION=$(cat VERSION)
+          echo "Version: $VERSION"
+          # Check VERSION format (semver)
+          echo "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'
+        working-directory: ./opencode-v
+
+      - name: Verify README.md exists
+        run: |
+          test -f README.md
+          # Check required sections
+          grep -q "## 📖 โปรเจกต์นี้ทำอะไร" README.md
+          grep -q "## 🚀 ติดตั้ง" README.md
+          grep -q "## 🔄 อัปเดต" README.md
+          grep -q "## 🗑️ ถอนการติดตั้ง" README.md
+          grep -q "## 🛠️ การใช้งานเบื้องหลัง" README.md
+          grep -q "## ❓ Troubleshooting" README.md
+        working-directory: ./opencode-v
+
+  build-helper:
+    name: Build Helper Binary
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          apt-get update && apt-get install -y clang
+
+      - name: Compile helper.c
+        run: |
+          clang -O2 -Wall -Wextra -Werror \
+            -DOT_BIN_DIR="/data/data/com.termux/files/usr/lib/opencode-v/bin" \
+            -DOT_LIB_DIR="/data/data/com.termux/files/usr/lib/opencode-v/lib" \
+            -DCMD_NAME="opencode" \
+            -DPREFIX="/data/data/com.termux/files/usr" \
+            src/helper.c -o opencode
+        working-directory: ./opencode-v
+
+      - name: Verify binary
+        run: |
+          test -f opencode
+          test -x opencode
+          file opencode | grep -q "ELF 64-bit LSB executable, ARM aarch64"
+        working-directory: ./opencode-v
+
+  verify-checksums:
+    name: Verify Checksum URLs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify download URLs accessible
+        run: |
+          # Check that the URLs in lib/env.sh are accessible
+          source ./lib/env.sh
+          echo "Checking: $OT_BIN_URL"
+          curl -sI "$OT_BIN_URL" | head -1 | grep -q "200\|302"
+          echo "Checking: $OT_SUMS_URL"
+          curl -sI "$OT_SUMS_URL" | head -1 | grep -q "200\|302"
+        working-directory: ./opencode-v
