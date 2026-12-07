@@ -92,4 +92,23 @@ SERVEEOF
     chmod +x "$OT_BIN_DIR/serve"
 
     log_ok "Binary and Serve-Guardian wrapper successfully extracted."
+
+    # Copy doctor.sh from lib/ (not root) to the parent directory (so helper.c can find it at OT_BIN_DIR/../doctor.sh)
+    if [[ -f "$DL_DIR/doctor.sh" ]]; then
+        cp "$DL_DIR/doctor.sh" "$OT_BIN_DIR/../doctor.sh"
+        chmod +x "$OT_BIN_DIR/../doctor.sh"
+    fi
+
+    # Copy lib directory (env.sh, logging.sh) for doctor.sh
+    local parent_dir="$OT_BIN_DIR/.."
+    cp -r "$DL_DIR" "$parent_dir/lib"
+    chmod +x "$parent_dir/lib/env.sh" "$parent_dir/lib/logging.sh"
+
+    # Copy VERSION file
+    local script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    if [[ -f "$script_dir/../VERSION" ]]; then
+        cp "$script_dir/../VERSION" "$parent_dir/VERSION"
+    fi
+
+    log_ok "Doctor script and lib installed."
 }

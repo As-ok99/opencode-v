@@ -3,12 +3,14 @@ set -euo pipefail
 IFS=$'\n\t'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/lib/env.sh"
-source "$SCRIPT_DIR/lib/logging.sh"
-source "$SCRIPT_DIR/lib/deps.sh"
-source "$SCRIPT_DIR/lib/download.sh"
-source "$SCRIPT_DIR/lib/compile.sh"
-source "$SCRIPT_DIR/lib/completions.sh"
+LIB_DIR="$SCRIPT_DIR/lib"
+source "$LIB_DIR/env.sh"
+source "$LIB_DIR/logging.sh"
+source "$LIB_DIR/deps.sh"
+source "$LIB_DIR/download.sh"
+source "$LIB_DIR/compile.sh"
+source "$LIB_DIR/completions.sh"
+source "$LIB_DIR/doctor.sh"
 
 on_error() {
     local line="$1"

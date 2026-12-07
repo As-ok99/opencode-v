@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/env bash
-set -euo pipefail
+# set -euo pipefail  # Disabled for doctor.sh compatibility
 IFS=$'\n\t'
 
 LOG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

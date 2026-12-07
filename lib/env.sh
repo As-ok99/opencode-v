@@ -1,5 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/env bash
-set -euo pipefail
+# set -euo pipefail  # Disabled for doctor.sh compatibility
 IFS=$'\n\t'
 
 # lib/env.sh - Single Source of Truth
@@ -32,9 +32,10 @@ fetch_latest_version() {
     local version=""
 
     if command -v curl >/dev/null 2>&1; then
-        version=$(curl -sSL "$api_url" | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4 | sed 's/^v//')
+        # Use a timeout and handle rate limiting gracefully
+        version=$(curl -sSL --max-time 10 "$api_url" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4 | sed 's/^v//' || echo "")
     elif command -v wget >/dev/null 2>&1; then
-        version=$(wget -qO- "$api_url" | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4 | sed 's/^v//')
+        version=$(wget -qO- --timeout=10 "$api_url" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4 | sed 's/^v//' || echo "")
     fi
 
     if [[ -n "$version" && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -51,10 +52,24 @@ fetch_latest_version() {
 init_version() {
     if [[ -z "$OT_VERSION" ]]; then
         if ! fetch_latest_version; then
-            # Fallback to VERSION file
+            # Fallback to VERSION file - check multiple locations
             local script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-            if [[ -f "$script_dir/../VERSION" ]]; then
-                export OT_VERSION="$(cat "$script_dir/../VERSION")"
+            local version_file=""
+
+            # Check multiple possible locations for VERSION file
+            for path in \
+                "$script_dir/../VERSION" \
+                "$script_dir/../../VERSION" \
+                "${OT_PREFIX:-/data/data/com.termux/files/usr}/lib/opencode-v/VERSION" \
+                "${OT_PREFIX:-/data/data/com.termux/files/usr}/share/opencode-v/VERSION"; do
+                if [[ -f "$path" ]]; then
+                    version_file="$path"
+                    break
+                fi
+            done
+
+            if [[ -n "$version_file" ]]; then
+                export OT_VERSION="$(cat "$version_file")"
             fi
         fi
     fi

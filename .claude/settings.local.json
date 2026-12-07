@@ -56,7 +56,31 @@
       "Bash(git push *)",
       "Bash(pkill -f \"install.sh\")",
       "Bash(git commit -m 'docs: update README.md and AGENTS.md with completions, auto-version, full specs *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(bash /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1)",
+      "Bash(bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh)",
+      "Bash(bash +e /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1)",
+      "Bash(bash -c 'set +e; bash /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1; echo \"Exit code: $?\"')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | head -100')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | tail -60')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -A 5 \"check_pass\\\\|check_fail\\\\|check_warn\\\\|return\\\\|exit\"')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"^\\(check_pass|check_fail|check_warn|return|exit|++\\)\"')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"check_pass|check_fail|check_warn|return|exit|CHECKS\"')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"check_pass|check_fail|check_warn|CHECKS|return|exit\" | head -50')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"check_pass|check_fail|check_warn|CHECKS_PASSED|CHECKS_FAILED|CHECKS_WARNED|return|exit\"')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"^\\\\+|^check_pass|^check_fail|^check_warn|^return|^exit\" | head -100')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"^\\(\\\\+|check_pass|check_fail|check_warn|return|exit\\)\" | head -200')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"^\\(\\\\+|check_pass|check_fail|check_warn|return|exit|uname|command|curl|CHECKS\\)\" | head -300')",
+      "Bash(curl -sSL \"https://api.github.com/repos/anomalyco/opencode/releases/latest\")",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"^\\(\\\\+|check_pass|check_fail|check_warn|CHECKS|return|exit|glibc|PREFIX|uname|command|curl\\)\" | head -200')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"^\\(\\\\+|check_pass|check_fail|check_warn|CHECKS|return|exit|glibc|PREFIX|uname|command|curl|if|then|else|fi|version|VERSION\\)\" | head -300')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"^\\(\\\\+|check_pass|check_fail|check_warn|CHECKS|return|exit|glibc|PREFIX|uname|command|curl|if|then|else|fi|version|VERSION|check\\)\" | head -400')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"^\\(\\\\+|check_pass|check_fail|check_warn|CHECKS|return|exit|glibc|PREFIX|uname|command|curl|if|then|else|fi|version|VERSION|check|Termux|glibc|binaries|Termux\\)\" | head -500')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"^\\(\\\\+|check_pass|check_fail|check_warn|CHECKS|return|exit|glibc|PREFIX|uname|command|curl|if|then|else|fi|version|VERSION|check|Termux|binaries|command\\)\" | head -500')",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"^\\(\\\\+|check_pass|check_fail|check_warn|CHECKS|return|exit|glibc|PREFIX|uname|command|curl|if|then|else|fi|Termux|binaries|glibc\\)\" | head -600')",
+      "Bash(bash /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh)",
+      "Bash(echo \"Exit code: $?\")",
+      "Bash(bash -c 'set +e; bash -x /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh 2>&1 | grep -E \"^\\(\\\\+|check_pass|check_fail|check_warn|CHECKS|return|exit|glibc|PREFIX|uname|command|curl|if|then|else|fi|version|VERSION|check|Termux|binaries|glibc\\)\" | head -600')"
     ]
   }
 }
