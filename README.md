@@ -332,9 +332,8 @@ bash "$PREFIX/lib/opencode-v/doctor.sh"
 
 | Project | Description |
 |---------|-------------|
-| [opencode-office-3d](https://github.com/As-ok99/opencode-office-3d) | 3D Observatory for OpenCode sessions |
 | [bd-loser/opencode-bionic](https://github.com/bd-loser/opencode-bionic) | Native Bionic builds |
-| [Spectra010s/opencode-termux](https://github.com/Spectra010s/opencode-termux) | Native bionic builds |
+| [Spectra010s/opencode-termux](https://github.com/Spectra010s/opencode-termux) | Native Bionic builds |
 
 ---
 
