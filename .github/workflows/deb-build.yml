@@ -247,14 +247,14 @@ jobs:
           Priority: optional
           Homepage: https://github.com/As-ok99/opencode-v
           Description: Native OpenCode installer for Termux (ARM64)
-          Native OpenCode installer for Termux with glibc compatibility layer.
-          Features:
-          - Auto-version detection from GitHub API
-          - Serve-Guardian wrapper for Android file watcher stability
-          - Full environment sanitization (LD_PRELOAD, etc.)
-          - SHA256 verified downloads
-          - Shell completions (bash, zsh, fish)
-          - Clean install/update/uninstall
+           Native OpenCode installer for Termux with glibc compatibility layer.
+           Features:
+           - Auto-version detection from GitHub API
+           - Serve-Guardian wrapper for Android file watcher stability
+           - Full environment sanitization (LD_PRELOAD, etc.)
+           - SHA256 verified downloads
+           - Shell completions (bash, zsh, fish)
+           - Clean install/update/uninstall
           EOF
 
       - name: Create DEBIAN/postinst
