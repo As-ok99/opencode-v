@@ -19,7 +19,7 @@
 
 | คุณสมบัติ | รายละเอียด |
 |-----------|------------|
-| **Dual Variant** | รองรับ **glibc** (default) และ **musl** static binary |
+| **Dual Variant** | รองรับ **glibc** (default) และ **musl** (ต้องมี musl loader) |
 | **Auto Version** | ดึง version ล่าสุดจาก GitHub API `releases/latest` อัตโนมัติ |
 | **Native Bootstrapper** | C helper (`helper.c`) → `execve` ผ่าน dynamic linker ที่ตรง variant |
 | **Serve-Guardian** | Wrapper `serve` inject `OPENCODE_DISABLE_FILEWATCHER=1` + sanitize env |
@@ -137,7 +137,7 @@ flowchart TB
 | | `lib/doctor.sh` | Health checks (libc, paths, versions, network, serve wrapper) |
 | | `lib/migrate.sh` | Config migration v1→v2, backup/restore |
 | **Bootstrapper** | `src/helper.c` | Runtime variant detect → pick linker → `unsetenv` 9 vars → `execve` |
-| **Binary** | `opencode` | ARM64 binary (glibc or musl static) |
+| **Binary** | `opencode` | ARM64 binary (glibc, หรือ musl เมื่อมี loader) |
 | | `serve` | Wrapper: detects linker at runtime, sanitizes env, disables filewatcher |
 | **Filesystem** | `$PREFIX/bin/opencode` | Installed native bootstrapper |
 | | `$PREFIX/lib/opencode-v/` | Binary, libs, VERSION, doctor.sh, migrate.sh |
@@ -152,8 +152,10 @@ flowchart TB
 
 ### One-liner (แนะนำ)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/As-ok99/opencode-v/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/As-ok99/opencode-v/master/install.sh | bash
 ```
+> `install.sh` ตรวจพบว่าไม่มีโฟลเดอร์ `lib/` ข้างไฟล์ (กรณี pipe) แล้วจะ clone repo
+> ลง temp dir และรันตัวติดตั้งจริงให้อัตโนมัติ (ต้องมี `git`)
 
 ### หรือ Clone แล้วรัน
 ```bash
@@ -164,22 +166,31 @@ cd opencode-v
 
 ### ตัวเลือก Variant (glibc / musl)
 ```bash
-# glibc (default, ใช้ glibc dynamic linker)
+# glibc (default, ใช้ glibc dynamic linker จาก glibc-repo)
 ./install.sh
 
-# musl (static binary, ไม่ต้องใช้ dynamic linker)
+# musl (ต้องมี musl loader ในเครื่องก่อน)
 OT_VARIANT=musl ./install.sh
 ```
 
-> **หมายเหตุ**: musl variant ต้องมี binary musl build ใน GitHub Releases (`opencode-linux-arm64-musl.tar.gz`)
+> **หมายเหตุสำคัญ**: binary musl ของ upstream เป็น **dynamic link** (PT_INTERP =
+> `/lib/ld-musl-aarch64.so.1`) ไม่ใช่ static — Termux ใช้ bionic จึงไม่มีความสามารถนี้
+> โดยปริยาย `./install.sh` จะ **fail-hard** พร้อมข้อความชัดเจน ถ้าเลือก `OT_VARIANT=musl`
+> แล้วไม่มี loader ที่ `$PREFIX/lib/ld-musl-aarch64.so.1`
+> วิธีที่แนะนำคือใช้ glibc variant (ค่าเริ่มต้น)
 
 ---
 
 ## 🔄 อัปเดต
 ```bash
-./update.sh
+./update.sh          # อัปเดตเมื่อมีเวอร์ชันใหม่
+./update.sh --force  # ดาวน์โหลดซ้ำ + refresh scripts/completions
 ```
 *ตรวจสอบเวอร์ชันล่าสุดจาก GitHub API อัตโนมัติ + variant-aware*
+
+> เวอร์ชันที่ติดตั้งจริงถูกบันทึกไว้ที่ `$PREFIX/lib/opencode-v/VERSION`
+> ถ้า API ใช้งานไม่ได้ จะ fallback ไปที่ไฟล์ `VERSION` ใน repo
+> ต้องการล็อกเวอร์ชันเอง: `OT_VERSION=2.5.1 ./install.sh`
 
 ---
 
@@ -208,8 +219,8 @@ OT_VARIANT=musl ./install.sh
 ## 🐚 Shell Completions
 ติดตั้งอัตโนมัติตอน `./install.sh`:
 - **bash** → `$PREFIX/share/bash-completion/completions/opencode`
-- **zsh** → `$PREFIX/share/bash-completion/completions/_opencode`
-- **fish** → `$PREFIX/share/bash-completion/completions/opencode.fish`
+- **zsh** → `$PREFIX/share/zsh/site-functions/_opencode`
+- **fish** → `$PREFIX/share/fish/vendor_completions.d/opencode.fish`
 
 ```bash
 opencode <TAB>           # แสดงคำสั่งย่อย
@@ -229,17 +240,22 @@ $PREFIX/
 │   ├── bin/
 │   │   ├── opencode             # ARM64 binary (glibc/musl)
 │   │   └── serve                # Serve-Guardian wrapper
-│   ├── lib/                     # Shared libs (ถ้ามี)
-│   ├── doctor.sh                # Health check script
-│   ├── migrate.sh               # Config migration script
+│   ├── lib/
+│   │   ├── colors.sh            # ANSI color codes
+│   │   ├── env.sh               # OT_* namespace (SSOT)
+│   │   ├── logging.sh           # Logging functions
+│   │   ├── doctor.sh            # Health check script
+│   │   └── migrate.sh           # Config migration script
 │   └── VERSION                  # Version file
 ├── share/
 │   ├── man/man1/
 │   │   └── opencode-v.1         # 📖 Manual page
 │   └── bash-completion/completions/
-│       ├── opencode             # bash
-│       ├── _opencode            # zsh
-│       └── opencode.fish        # fish
+│       └── opencode             # bash
+├── share/zsh/site-functions/
+│   └── _opencode                # zsh
+├── share/fish/vendor_completions.d/
+│   └── opencode.fish            # fish
 └── etc/tls/cert.pem             # SSL cert (Termux default)
 ```
 
@@ -260,7 +276,7 @@ sequenceDiagram
     Helper->>Helper: detect_variant()<br/>(check ld-musl / ld-linux)
     alt musl variant
         Helper->>Linker: ld-musl-aarch64.so.1
-        Linker->>Binary: exec (static musl)
+        Linker->>Binary: exec (musl dynamic)
     else glibc variant
         Helper->>Linker: ld-linux-aarch64.so.1
         Linker->>Binary: exec (glibc)
@@ -276,9 +292,9 @@ sequenceDiagram
 ## 🩺 Doctor — Health Check
 
 ```bash
-opencode-v doctor
+opencode doctor
 # หรือ
-bash /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh
+bash "$PREFIX/lib/opencode-v/doctor.sh"
 ```
 
 **Checks performed:**
@@ -300,12 +316,14 @@ bash /data/data/com.termux/files/usr/lib/opencode-v/doctor.sh
 | ปัญหา | วิธีแก้ |
 |--------|---------|
 | **glibc not found** | ติดตั้ง `pkg install glibc` (ต้องเพิ่ม glibc-repo) |
-| **musl linker missing** | `pkg install musl` หรือใช้ glibc variant |
+| **musl loader missing** | ใช้ glibc variant (default) — musl build ของ upstream เป็น dynamic link ต้องมี loader ที่ `$PREFIX/lib/ld-musl-aarch64.so.1` |
 | **permission denied** | `chmod +x` ไฟล์ใน `lib/` และ `src/helper.c` compile ใหม่ |
 | **TUI เพี้ยน/ไม่มีสี** | ติดตั้ง `xterm-256color` หรือใช้ terminal ที่รองรับ 256-color |
-| **SHA256 mismatch** | ตรวจสอบอินเทอร์เน็ต, ลบไฟล์ใน `/tmp` ลองใหม่ |
+| **SHA256 mismatch** | ตรวจสอบอินเทอร์เน็ต/proxy แล้วรันใหม่ (ไฟล์ดาวน์โหลดอยู่ใน temp dir ที่ถูกลบอัตโนมัติ) |
 | **serve restart loop** | Serve-Guardian จัดการ `OPENCODE_DISABLE_FILEWATCHER=1` ให้อัตโนมัติ |
 | **completion ไม่ทำงาน** | `source $PREFIX/share/bash-completion/completions/opencode` หรือ restart shell |
+| **`jq: command not found`** | `pkg install jq` (จำเป็นสำหรับ `opencode migrate`) |
+| **update.sh บอก up-to-date ตลอด** | ตรวจ `$PREFIX/lib/opencode-v/VERSION` และ network ไป `api.github.com` |
 | **man page not found** | `mandb` หรือ reinstall `./install.sh` |
 
 ---

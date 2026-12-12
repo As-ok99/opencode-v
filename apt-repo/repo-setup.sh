@@ -3,9 +3,9 @@ set -euo pipefail
 IFS=$'\n\t'
 
 # repo-setup.sh - Add opencode-v APT repository to Termux
-# Usage: curl -fsSL https://raw.githubusercontent.com/As-ok99/opencode-v/main/apt-repo/repo-setup.sh | bash
+# Usage: curl -fsSL https://raw.githubusercontent.com/As-ok99/opencode-v/master/apt-repo/repo-setup.sh | bash
 
-REPO_URL="https://github.com/As-ok99/opencode-v/releases/download/apt-repo"
+REPO_URL="${OT_APT_REPO_URL:-https://as-ok99.github.io/opencode-v/apt-repo}"
 REPO_NAME="opencode-v"
 GPG_KEY_URL="$REPO_URL/gpg.key"
 SOURCES_LIST="$PREFIX/etc/apt/sources.list.d/$REPO_NAME.list"

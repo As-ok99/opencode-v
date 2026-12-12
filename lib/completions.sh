@@ -5,9 +5,9 @@ IFS=$'\n\t'
 # Shell completions generator for opencode-v
 # Generates completion scripts for bash, zsh, fish
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/env.sh"
-source "$SCRIPT_DIR/logging.sh"
+COMPLETIONS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$COMPLETIONS_DIR/env.sh"
+source "$COMPLETIONS_DIR/logging.sh"
 
 generate_bash_completion() {
     cat << 'EOF'
@@ -201,31 +201,30 @@ complete -c opencode -n "__fish_seen_subcommand_from machine" -f -a "list add re
 EOF
 }
 
-# Generate completions - call individual generators, NOT main recursively
+# Generate completions into the directory each shell actually loads from.
 generate_completions() {
     local shell="${1:-}"
-    local output_dir="${2:-$OT_PREFIX/share/bash-completion/completions}"
 
     case "$shell" in
         bash)
-            mkdir -p "$output_dir"
-            generate_bash_completion > "$output_dir/opencode"
-            log_ok "Bash completion installed to $output_dir/opencode"
+            install -d "$(dirname "$OT_BASH_COMP_FILE")"
+            generate_bash_completion > "$OT_BASH_COMP_FILE"
+            log_ok "Bash completion installed to $OT_BASH_COMP_FILE"
             ;;
         zsh)
-            mkdir -p "$output_dir"
-            generate_zsh_completion > "$output_dir/_opencode"
-            log_ok "Zsh completion installed to $output_dir/_opencode"
+            install -d "$(dirname "$OT_ZSH_COMP_FILE")"
+            generate_zsh_completion > "$OT_ZSH_COMP_FILE"
+            log_ok "Zsh completion installed to $OT_ZSH_COMP_FILE"
             ;;
         fish)
-            mkdir -p "$output_dir"
-            generate_fish_completion > "$output_dir/opencode.fish"
-            log_ok "Fish completion installed to $output_dir/opencode.fish"
+            install -d "$(dirname "$OT_FISH_COMP_FILE")"
+            generate_fish_completion > "$OT_FISH_COMP_FILE"
+            log_ok "Fish completion installed to $OT_FISH_COMP_FILE"
             ;;
         all)
-            generate_completions bash "$output_dir"
-            generate_completions zsh "$output_dir"
-            generate_completions fish "$output_dir"
+            generate_completions bash || return 1
+            generate_completions zsh || return 1
+            generate_completions fish || return 1
             ;;
         *)
             log_err "Unknown shell: $shell. Use: bash, zsh, fish, or all"
@@ -237,7 +236,5 @@ generate_completions() {
 
 # If run directly
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
-    source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
-    source "$(dirname "${BASH_SOURCE[0]}")/logging.sh"
     generate_completions "$@"
 fi

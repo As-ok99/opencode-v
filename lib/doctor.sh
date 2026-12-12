@@ -5,14 +5,13 @@ IFS=$'\n\t'
 # Doctor - Health check for opencode-v
 # Usage: opencode-v doctor
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# When run from OT_BIN_DIR/../doctor.sh, SCRIPT_DIR is /data/data/com.termux/files/usr/lib/opencode-v
-# But lib/ is in the same directory as the script when in source, not when installed
-# Check both locations
-if [[ -f "$SCRIPT_DIR/lib/env.sh" ]]; then
-    LIB_DIR="$SCRIPT_DIR/lib"
-elif [[ -f "$SCRIPT_DIR/env.sh" ]]; then
-    LIB_DIR="$SCRIPT_DIR"
+DOCTOR_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Installed layout: $PREFIX/lib/opencode-v/doctor.sh + $PREFIX/lib/opencode-v/lib/
+# Repo layout:      repo/lib/doctor.sh + repo/lib/
+if [[ -f "$DOCTOR_DIR/lib/env.sh" ]]; then
+    LIB_DIR="$DOCTOR_DIR/lib"
+elif [[ -f "$DOCTOR_DIR/env.sh" ]]; then
+    LIB_DIR="$DOCTOR_DIR"
 else
     # Fallback: try to find lib directory relative to PREFIX
     LIB_DIR="${OT_PREFIX:-/data/data/com.termux/files/usr}/lib/opencode-v/lib"
@@ -126,7 +125,7 @@ run_doctor() {
     fi
 
     # Check required binaries
-    for cmd in clang curl tar; do
+    for cmd in clang curl tar jq; do
         if command -v "$cmd" >/dev/null 2>&1; then
             check_pass "Command '$cmd' available"
         else
@@ -158,24 +157,16 @@ run_doctor() {
             check_pass "opencode binary: $OT_BIN_DIR/opencode"
 
             # Use correct dynamic linker based on variant
-            local ld_path="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
-            local lib_path="$PREFIX/glibc/lib"
+            local ld_path lib_path bin_version
             if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
                 ld_path="$PREFIX/lib/ld-musl-aarch64.so.1"
                 lib_path="$PREFIX/lib"
-            fi
-
-            local bin_version="unknown"
-            # For musl variant, the binary is statically linked with musl and can run directly
-            # For glibc variant, use glibc dynamic linker
-            if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
-                local bin_version
+                # musl build ships a static binary: run it directly
                 bin_version=$("$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
             else
-                local ld_path="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
-                local lib_path="$PREFIX/glibc/lib"
-                local bin_version
-                bin_version=$("$ld_path" --library-path "$OT_BIN_DIR:$PREFIX/glibc/lib" "$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
+                ld_path="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
+                lib_path="$PREFIX/glibc/lib"
+                bin_version=$("$ld_path" --library-path "$OT_BIN_DIR:$lib_path" "$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
             fi
             check_info "Binary version: $bin_version (variant: ${OT_VARIANT:-glibc})"
         else
@@ -209,23 +200,22 @@ run_doctor() {
     echo "  Shell Completions"
     echo "=========================================="
 
-    local completion_dir="$OT_PREFIX/share/bash-completion/completions"
-    if [[ -f "$completion_dir/opencode" ]]; then
-        check_pass "Bash completion: $completion_dir/opencode"
+    if [[ -f "$OT_BASH_COMP_FILE" ]]; then
+        check_pass "Bash completion: $OT_BASH_COMP_FILE"
     else
-        check_warn "Bash completion missing: $completion_dir/opencode"
+        check_warn "Bash completion missing: $OT_BASH_COMP_FILE"
     fi
 
-    if [[ -f "$completion_dir/_opencode" ]]; then
-        check_pass "Zsh completion: $completion_dir/_opencode"
+    if [[ -f "$OT_ZSH_COMP_FILE" ]]; then
+        check_pass "Zsh completion: $OT_ZSH_COMP_FILE"
     else
-        check_warn "Zsh completion missing: $completion_dir/_opencode"
+        check_warn "Zsh completion missing: $OT_ZSH_COMP_FILE"
     fi
 
-    if [[ -f "$completion_dir/opencode.fish" ]]; then
-        check_pass "Fish completion: $completion_dir/opencode.fish"
+    if [[ -f "$OT_FISH_COMP_FILE" ]]; then
+        check_pass "Fish completion: $OT_FISH_COMP_FILE"
     else
-        check_warn "Fish completion missing: $completion_dir/opencode.fish"
+        check_warn "Fish completion missing: $OT_FISH_COMP_FILE"
     fi
 
     echo ""
@@ -239,11 +229,11 @@ run_doctor() {
     local version_file=""
     # Check multiple possible locations
     for path in \
+        "$script_dir/VERSION" \
         "$script_dir/../VERSION" \
         "$script_dir/../../VERSION" \
-        "${OT_PREFIX:-/data/data/com.termux/files/usr}/lib/opencode-v/VERSION" \
-        "${OT_PREFIX:-/data/data/com.termux/files/usr}/share/opencode-v/VERSION" \
-        "$OT_PREFIX/lib/opencode-v/VERSION"; do
+        "$OT_INSTALLED_VERSION_FILE" \
+        "$OT_DATA_DIR/VERSION"; do
         if [[ -f "$path" ]]; then
             version_file="$path"
             break

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to build (e.g., 2.4.5)'
+        description: 'Version to build (e.g., 2.5.1)'
         required: true
 
 env:
@@ -20,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      version: ${{ steps.version.outputs.VERSION }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -53,6 +55,9 @@ jobs:
           mkdir -p "$PKG_DIR/data/data/com.termux/files/usr/bin"
           mkdir -p "$PKG_DIR/data/data/com.termux/files/usr/lib/opencode-v/bin"
           mkdir -p "$PKG_DIR/data/data/com.termux/files/usr/share/bash-completion/completions"
+          mkdir -p "$PKG_DIR/data/data/com.termux/files/usr/share/zsh/site-functions"
+          mkdir -p "$PKG_DIR/data/data/com.termux/files/usr/share/fish/vendor_completions.d"
+          mkdir -p "$PKG_DIR/data/data/com.termux/files/usr/share/man/man1"
 
       - name: Download and extract binary
         run: |
@@ -83,7 +88,7 @@ jobs:
             -DOT_BIN_DIR='"/data/data/com.termux/files/usr/lib/opencode-v/bin"' \
             -DOT_LIB_DIR='"/data/data/com.termux/files/usr/lib/opencode-v/lib"' \
             -DCMD_NAME='"opencode"' \
-            -DPREFIX='"/data/data/com.termux/files/usr"' \
+            -DOT_PREFIX='"/data/data/com.termux/files/usr"' \
             src/helper.c -o "$PKG_DIR/data/data/com.termux/files/usr/bin/opencode"
 
       - name: Create Serve-Guardian wrapper
@@ -93,15 +98,34 @@ jobs:
 
           cat > "$PKG_DIR/data/data/com.termux/files/usr/lib/opencode-v/bin/serve" << 'SERVEEOF'
           #!/data/data/com.termux/files/usr/bin/env bash
-          SCRIPT_DIR="/data/data/com.termux/files/usr/lib/opencode-v/bin"
-          LD_PATH="/data/data/com.termux/files/usr/glibc/lib/ld-linux-aarch64.so.1"
+          # Serve-Guardian: wrapper for `opencode serve`
+          # - resolves install prefix at runtime (no hardcoded user paths)
+          # - disables the file watcher (inotify is unreliable on Android)
+          # - sanitizes Termux-injected loader variables before exec
+          set -uo pipefail
 
+          SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+          PREFIX="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+          BIN="$SCRIPT_DIR/opencode"
+
+          # Sanitize loader variables
           unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_DEBUG_OUTPUT \
-          LD_BIND_NOW LD_PROFILE LD_ASSUME_KERNEL GLIBC_TUNABLES
+                LD_BIND_NOW LD_PROFILE LD_ASSUME_KERNEL GLIBC_TUNABLES
 
           export OPENCODE_DISABLE_FILEWATCHER=1
 
-          exec "$LD_PATH" --library-path "$SCRIPT_DIR:/data/data/com.termux/files/usr/glibc/lib" "$SCRIPT_DIR/opencode" serve "$@"
+          # Try glibc first, fall back to musl
+          for loader in \
+            "$PREFIX/glibc/lib/ld-linux-aarch64.so.1" \
+            "$PREFIX/lib/ld-musl-aarch64.so.1"; do
+            if [[ -x "$loader" ]]; then
+              LD_LIBRARY_PATH="$SCRIPT_DIR:$PREFIX/glibc/lib" exec "$loader" "$BIN" serve "$@"
+              exit
+            fi
+          done
+
+          # Fallback: exec directly (may work if static)
+          exec "$BIN" serve "$@"
           SERVEEOF
           chmod +x "$PKG_DIR/data/data/com.termux/files/usr/lib/opencode-v/bin/serve"
 
@@ -138,7 +162,7 @@ jobs:
           EOF
 
           # Zsh completion
-          cat > "$PKG_DIR/data/data/com.termux/files/usr/share/bash-completion/completions/_opencode" << 'EOF'
+          cat > "$PKG_DIR/data/data/com.termux/files/usr/share/zsh/site-functions/_opencode" << 'EOF'
           # opencode-v zsh completion
           #compdef opencode
           _opencode_v() {
@@ -164,7 +188,7 @@ jobs:
           EOF
 
           # Fish completion
-          cat > "$PKG_DIR/data/data/com.termux/files/usr/share/bash-completion/completions/opencode.fish" << 'EOF'
+          cat > "$PKG_DIR/data/data/com.termux/files/usr/share/fish/vendor_completions.d/opencode.fish" << 'EOF'
           # opencode-v fish completion
           function __fish_opencode_v_needs_command
           set -l cmd (commandline -opc)
@@ -193,6 +217,21 @@ jobs:
           complete -c opencode -n "__fish_seen_subcommand_from machine" -f -a "list add remove"
           EOF
 
+      - name: Install runtime scripts
+        run: |
+          VERSION="${{ steps.version.outputs.VERSION }}"
+          PKG_DIR="pkg-${PACKAGE_NAME}_${VERSION}_${ARCH}"
+          LIB_ROOT="$PKG_DIR/data/data/com.termux/files/usr/lib/opencode-v"
+
+          mkdir -p "$LIB_ROOT/lib"
+          install -m 644 lib/colors.sh "$LIB_ROOT/lib/colors.sh"
+          install -m 644 lib/env.sh "$LIB_ROOT/lib/env.sh"
+          install -m 644 lib/logging.sh "$LIB_ROOT/lib/logging.sh"
+          install -m 755 lib/doctor.sh "$LIB_ROOT/doctor.sh"
+          install -m 755 lib/migrate.sh "$LIB_ROOT/lib/migrate.sh"
+          printf '%s\n' "$VERSION" > "$LIB_ROOT/VERSION"
+          install -m 644 man/opencode-v.1 "$PKG_DIR/data/data/com.termux/files/usr/share/man/man1/opencode-v.1"
+
       - name: Create DEBIAN/control
         run: |
           VERSION="${{ steps.version.outputs.VERSION }}"
@@ -203,7 +242,7 @@ jobs:
           Version: ${VERSION}
           Architecture: ${ARCH}
           Maintainer: As-ok99 <asok99.ok@my.com>
-          Depends: glibc, glibc-repo, clang, curl, tar
+          Depends: glibc, clang, curl, tar, jq
           Section: devel
           Priority: optional
           Homepage: https://github.com/As-ok99/opencode-v
@@ -228,8 +267,8 @@ jobs:
           set -e
           # Update shell completions
           if command -v opencode >/dev/null 2>&1; then
-          echo "opencode-v installed successfully!"
-          echo "Run 'opencode' to start."
+            echo "opencode-v installed successfully!"
+            echo "Run 'opencode' to start."
           fi
           EOF
           chmod +x "$PKG_DIR/DEBIAN/postinst"
@@ -243,11 +282,13 @@ jobs:
           #!/bin/bash
           set -e
           # Clean up on removal
-          rm -f /data/data/com.termux/files/usr/bin/opencode
-          rm -rf /data/data/com.termux/files/usr/lib/opencode-v
-          rm -f /data/data/com.termux/files/usr/share/bash-completion/completions/opencode
-          rm -f /data/data/com.termux/files/usr/share/bash-completion/completions/_opencode
-          rm -f /data/data/com.termux/files/usr/share/bash-completion/completions/opencode.fish
+          PREFIX="/data/data/com.termux/files/usr"
+          rm -f "$PREFIX/bin/opencode"
+          rm -rf "$PREFIX/lib/opencode-v"
+          rm -f "$PREFIX/share/bash-completion/completions/opencode"
+          rm -f "$PREFIX/share/man/man1/opencode-v.1"
+          rm -f "$PREFIX/share/zsh/site-functions/_opencode"
+          rm -f "$PREFIX/share/fish/vendor_completions.d/opencode.fish"
           EOF
           chmod +x "$PKG_DIR/DEBIAN/prerm"
 
@@ -276,6 +317,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Install APT tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y \
+            dpkg-dev \
+            apt-utils \
+            gpg
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -326,11 +374,12 @@ jobs:
             --batch --yes --passphrase "${{ secrets.GPG_PASSPHRASE }}" \
             --pinentry-mode loopback --output dists/stable/InRelease --sign dists/stable/Release
 
-      - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v3
+      - name: Deploy APT repository to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
         if: github.ref_type == 'tag'
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./apt-repo
           destination_dir: apt-repo
           force_orphan: true
+          publish_branch: gh-pages

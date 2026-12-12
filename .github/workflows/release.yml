@@ -27,7 +27,7 @@ jobs:
             -DOT_BIN_DIR='"/data/data/com.termux/files/usr/lib/opencode-v/bin"' \
             -DOT_LIB_DIR='"/data/data/com.termux/files/usr/lib/opencode-v/lib"' \
             -DCMD_NAME='"opencode"' \
-            -DPREFIX='"/data/data/com.termux/files/usr"' \
+            -DOT_PREFIX='"/data/data/com.termux/files/usr"' \
             src/helper.c -o opencode
 
       - name: Verify binary
@@ -69,7 +69,7 @@ jobs:
             ## Installation
             \`\`\`bash
             # One-line install
-            curl -fsSL https://raw.githubusercontent.com/As-ok99/opencode-v/main/install.sh | bash
+            curl -fsSL https://raw.githubusercontent.com/As-ok99/opencode-v/master/install.sh | bash
 
             # Or clone and install
             git clone https://github.com/As-ok99/opencode-v

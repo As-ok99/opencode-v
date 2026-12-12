@@ -15,14 +15,16 @@ compile_helper() {
         variant_define=1
     fi
 
+    mkdir -p "$(dirname "$OT_HELPER_BIN")"
+
     clang -O2 -Wall -Wextra -Werror \
         -DOT_VARIANT_MUSL=$variant_define \
         -DOT_BIN_DIR="\"$OT_BIN_DIR\"" \
         -DOT_LIB_DIR="\"$OT_LIB_DIR\"" \
         -DCMD_NAME="\"$OT_CMD_NAME\"" \
         -DOT_PREFIX="\"$OT_PREFIX\"" \
-        "$COMPILE_DIR/../src/helper.c" -o "$OT_PREFIX/bin/$OT_CMD_NAME"
+        "$COMPILE_DIR/../src/helper.c" -o "$OT_HELPER_BIN"
 
-    chmod +x "$OT_PREFIX/bin/$OT_CMD_NAME"
-    log_ok "Helper compiled and installed to $OT_PREFIX/bin/$OT_CMD_NAME (variant: ${OT_VARIANT:-glibc})"
+    chmod 755 "$OT_HELPER_BIN"
+    log_ok "Helper compiled and installed to $OT_HELPER_BIN (variant: ${OT_VARIANT:-glibc})"
 }

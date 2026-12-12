@@ -1,5 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/env bash
-set -euo pipefail
+# Sourced-only file: do NOT enable strict mode here, callers own it
+# (doctor.sh/migrate.sh intentionally run without -e/-u).
 IFS=$'\n\t'
 
 # ANSI Colors

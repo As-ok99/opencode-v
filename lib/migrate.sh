@@ -3,10 +3,10 @@
 IFS=$'\n\t'
 
 # Migrate - Config Migration Tool for opencode-v
-# Usage: opencode-v migrate [options]
+# Usage: opencode migrate [options]
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LIB_DIR="$SCRIPT_DIR"
+MIGRATE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB_DIR="$MIGRATE_DIR"
 source "$LIB_DIR/env.sh"
 source "$LIB_DIR/logging.sh"
 
@@ -25,11 +25,25 @@ MIGRATION_LOG="$CONFIG_DIR/migration.log"
 CURRENT_SCHEMA_VERSION="2.0.0"
 SUPPORTED_VERSIONS=("1.0.0" "1.1.0" "2.0.0")
 
+# Temporary directory that actually exists in Termux
+MIGRATE_TMPDIR="${TMPDIR:-$OT_PREFIX/tmp}"
+
+
 # Initialize migration tool
 init_migrate() {
     mkdir -p "$CONFIG_DIR"
     mkdir -p "$BACKUP_DIR"
+    mkdir -p "$MIGRATE_TMPDIR" 2>/dev/null || true
     touch "$MIGRATION_LOG"
+}
+
+# jq is mandatory for every migration operation.
+require_jq() {
+    if ! command -v jq >/dev/null 2>&1; then
+        log_err "'jq' is required for config migration. Install it with: pkg install jq"
+        return 1
+    fi
+    return 0
 }
 
 # Log migration activity
@@ -220,8 +234,12 @@ run_migration() {
         return 1
     fi
 
-    # Confirm migration
+    # Confirm migration (never consume stdin in non-interactive mode)
     if [[ "$force" != "true" && "$dry_run" != "true" ]]; then
+        if [[ ! -t 0 ]]; then
+            log_warn "Non-interactive session: migration skipped (run 'opencode migrate --force')."
+            return 0
+        fi
         echo -n "Migrate config from $current_version to $CURRENT_SCHEMA_VERSION? [y/N]: "
         read -r confirm
         if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
@@ -231,10 +249,9 @@ run_migration() {
     fi
 
     # Create backup
-    local backup_path
+    local backup_path=""
     if [[ "$dry_run" != "true" ]]; then
-        backup_path=$(create_backup)
-        if [[ $? -ne 0 ]]; then
+        if ! backup_path=$(create_backup); then
             log_err "Failed to create backup"
             return 1
         fi
@@ -243,10 +260,15 @@ run_migration() {
         log_info "[DRY RUN] Would create backup"
     fi
 
-    # Run migration steps
+    # Run migration steps (distinct temp files: never read+write the same file)
     local temp_input="$CONFIG_FILE"
-    local temp_output="/tmp/config_migrate_$$.json"
+    local temp_step="$MIGRATE_TMPDIR/config_migrate_step_$$.json"
+    local temp_output="$MIGRATE_TMPDIR/config_migrate_out_$$.json"
     local current_ver="$current_version"
+
+    cleanup_migrate_tmp() {
+        rm -f -- "$temp_step" "$temp_output"
+    }
 
     # Migration chain: 1.0.0 -> 1.1.0 -> 2.0.0
     if [[ "$current_ver" == "1.0.0" ]]; then
@@ -254,8 +276,8 @@ run_migration() {
         if [[ "$dry_run" == "true" ]]; then
             log_info "[DRY RUN] Would migrate 1.0.0 -> 1.1.0"
         else
-            migrate_v1_to_v11 "$temp_input" "$temp_output"
-            temp_input="$temp_output"
+            migrate_v1_to_v11 "$temp_input" "$temp_step"
+            temp_input="$temp_step"
             current_ver="1.1.0"
         fi
     fi
@@ -275,29 +297,31 @@ run_migration() {
     if [[ "$dry_run" == "true" ]]; then
         log_ok "[DRY RUN] Migration simulation complete"
         log_info "Would migrate from $current_version to $CURRENT_SCHEMA_VERSION"
-        rm -f "$temp_output"
+        cleanup_migrate_tmp
         return 0
     else
         # Verify migrated config
-        if ! jq empty "$temp_output" 2>/dev/null; then
+        if ! jq empty "$temp_input" 2>/dev/null; then
             log_err "Migrated config is invalid JSON"
+            cleanup_migrate_tmp
             return 1
         fi
 
         # Verify schema version
         local new_version
-        new_version=$(jq -r '.schema_version' "$temp_output" 2>/dev/null)
+        new_version=$(jq -r '.schema_version' "$temp_input" 2>/dev/null)
         if [[ "$new_version" != "$CURRENT_SCHEMA_VERSION" ]]; then
             log_err "Migration failed: version mismatch (expected $CURRENT_SCHEMA_VERSION, got $new_version)"
+            cleanup_migrate_tmp
             return 1
         fi
 
         # Apply migrated config
-        cp "$temp_output" "$CONFIG_FILE"
+        cp "$temp_input" "$CONFIG_FILE"
         log_ok "Config migrated successfully to version $CURRENT_SCHEMA_VERSION"
 
         # Cleanup
-        rm -f "$temp_output"
+        cleanup_migrate_tmp
 
         log_migration "INFO" "Migration completed: $current_version -> $CURRENT_SCHEMA_VERSION"
         log_ok "Migration completed successfully!"
@@ -413,23 +437,20 @@ show_status() {
     fi
 
     echo ""
-    echo "Available backups:"
     list_backups
 }
 
 # Main function
 main() {
-    local command="${1:-status}"
     local dry_run=false
     local force=false
+    local cmd=""
+    local positional=()
 
-    # Save remaining arguments after command
-    local cmd_args=("${@:2}")
-
-    shift || true
-
+    # Parse flags first: the C bootstrapper already strips the "migrate" word,
+    # so flags may arrive as $1 (e.g. `opencode migrate --dry-run`).
     while [[ $# -gt 0 ]]; do
-        case $1 in
+        case "$1" in
             --dry-run)
                 dry_run=true
                 shift
@@ -442,13 +463,27 @@ main() {
                 show_help
                 return 0
                 ;;
+            -*)
+                log_err "Unknown option: $1"
+                show_help
+                return 1
+                ;;
             *)
-                break
+                positional+=("$1")
+                shift
                 ;;
         esac
     done
 
-    case "$command" in
+    cmd="${positional[0]:-migrate}"
+    local cmd_args=()
+    if [[ ${#positional[@]} -gt 1 ]]; then
+        cmd_args=("${positional[@]:1}")
+    fi
+
+    require_jq || return 1
+
+    case "$cmd" in
         migrate)
             run_migration "$dry_run" "$force"
             ;;
@@ -470,8 +505,11 @@ main() {
         restore)
             rollback "${cmd_args[0]:-}"
             ;;
+        help)
+            show_help
+            ;;
         *)
-            log_err "Unknown command: $command"
+            log_err "Unknown command: $cmd"
             show_help
             return 1
             ;;
@@ -482,10 +520,10 @@ show_help() {
     cat << 'EOF'
 Config Migration Tool for opencode-v
 
-Usage: opencode-v migrate <command> [options]
+Usage: opencode migrate [command] [options]
 
 Commands:
-  migrate [--dry-run] [--force]   Migrate config to latest version
+  (default) [--dry-run] [--force] Migrate config to latest version
   rollback [backup_file]          Restore from backup
   status                          Show migration status
   verify                          Verify config integrity
@@ -500,15 +538,15 @@ Options:
   --help       Show this help
 
 Examples:
-  opencode-v migrate              # Migrate config to latest version
-  opencode-v migrate --dry-run    # Test migration without changes
-  opencode-v migrate --force      # Migrate without confirmation
-  opencode-v rollback             # Interactive rollback
-  opencode-v rollback config_20241207_120000.json.bak
-  opencode-v status               # Show migration status
-  opencode-v verify               # Verify config integrity
-  opencode-v backup               # Create manual backup
-  opencode-v list-backups         # List available backups
+  opencode migrate              # Migrate config to latest version
+  opencode migrate --dry-run    # Test migration without changes
+  opencode migrate --force      # Migrate without confirmation
+  opencode migrate rollback             # Interactive rollback
+  opencode migrate rollback config_20241207_120000.json.bak
+  opencode migrate status               # Show migration status
+  opencode migrate verify               # Verify config integrity
+  opencode migrate backup               # Create manual backup
+  opencode migrate list-backups         # List available backups
 
 Safety Features:
   - Automatic backup before every migration

@@ -79,7 +79,7 @@ jobs:
             -DOT_BIN_DIR='"/data/data/com.termux/files/usr/lib/opencode-v/bin"' \
             -DOT_LIB_DIR='"/data/data/com.termux/files/usr/lib/opencode-v/lib"' \
             -DCMD_NAME='"opencode"' \
-            -DPREFIX='"/data/data/com.termux/files/usr"' \
+            -DOT_PREFIX='"/data/data/com.termux/files/usr"' \
             src/helper.c -o opencode
 
       - name: Verify binary
@@ -98,7 +98,8 @@ jobs:
       - name: Verify download URLs accessible
         run: |
           source ./lib/env.sh
+          init_version || { echo "Could not resolve version"; exit 1; }
           echo "Checking: $OT_BIN_URL"
-          curl -sI "$OT_BIN_URL" | head -1 | grep -q "200\|302"
+          curl -sI -L "$OT_BIN_URL" | head -1 | grep -q "200\|302"
           echo "Checking: $OT_SUMS_URL"
-          curl -sI "$OT_SUMS_URL" | head -1 | grep -q "200\|302"
+          curl -sI -L "$OT_SUMS_URL" | head -1 | grep -q "200\|302"

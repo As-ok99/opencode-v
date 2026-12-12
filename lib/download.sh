@@ -6,56 +6,125 @@ DL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$DL_DIR/env.sh"
 source "$DL_DIR/logging.sh"
 
-# Initialize version (fetch from GitHub API or fallback to VERSION file)
-init_version
-
-# Global temp dir for cleanup trap
+# Global temp dir so every entry point can clean up on failure.
 DOWNLOAD_TMP_DIR=""
 
+# Idempotent cleanup (safe to call more than once / from EXIT trap).
+download_cleanup() {
+    if [[ -n "${DOWNLOAD_TMP_DIR:-}" && -d "$DOWNLOAD_TMP_DIR" ]]; then
+        rm -rf -- "$DOWNLOAD_TMP_DIR"
+    fi
+    DOWNLOAD_TMP_DIR=""
+    return 0
+}
+
+# Write the Serve-Guardian wrapper. Paths are resolved at runtime, never hardcoded.
+install_serve_wrapper() {
+    cat > "$OT_BIN_DIR/serve" << 'SERVEEOF'
+#!/data/data/com.termux/files/usr/bin/env bash
+# Serve-Guardian: wrapper for `opencode serve`
+# - resolves install prefix at runtime (no hardcoded user paths)
+# - disables the file watcher (inotify is unreliable on Android)
+# - sanitizes Termux-injected loader variables before exec
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PREFIX="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+BIN="$SCRIPT_DIR/opencode"
+
+unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_DEBUG_OUTPUT \
+      LD_BIND_NOW LD_PROFILE LD_ASSUME_KERNEL GLIBC_TUNABLES
+
+export OPENCODE_DISABLE_FILEWATCHER=1
+export SSL_CERT_FILE="$PREFIX/etc/tls/cert.pem"
+export TERM="${TERM:-xterm-256color}"
+export COLORTERM="${COLORTERM:-truecolor}"
+
+if [[ ! -x "$BIN" ]]; then
+    echo "serve: opencode binary not found at $BIN" >&2
+    exit 127
+fi
+
+# Prefer a working dynamic linker when one is installed.
+for candidate in \
+    "$PREFIX/lib/ld-musl-aarch64.so.1" \
+    "$PREFIX/glibc/lib/ld-linux-aarch64.so.1"; do
+    if [[ -x "$candidate" ]]; then
+        libdir="$(dirname "$candidate")"
+        exec "$candidate" --library-path "$SCRIPT_DIR:$libdir" "$BIN" serve "$@"
+    fi
+done
+
+# Fallback: static binary / no explicit loader.
+exec "$BIN" serve "$@"
+SERVEEOF
+    chmod 755 "$OT_BIN_DIR/serve"
+}
+
+# Copy the runtime scripts that `opencode doctor` / `opencode migrate` need.
+install_runtime_scripts() {
+    mkdir -p "$OT_BASE_DIR" "$OT_LIB_DIR"
+
+    install -m 644 "$DL_DIR/colors.sh" "$OT_LIB_DIR/colors.sh"
+    install -m 644 "$DL_DIR/env.sh" "$OT_LIB_DIR/env.sh"
+    install -m 644 "$DL_DIR/logging.sh" "$OT_LIB_DIR/logging.sh"
+    install -m 755 "$DL_DIR/doctor.sh" "$OT_BASE_DIR/doctor.sh"
+    install -m 755 "$DL_DIR/migrate.sh" "$OT_LIB_DIR/migrate.sh"
+}
+
 download_bin() {
-    log_info "Downloading $OT_CMD_NAME release..."
+    if ! init_version; then
+        log_err "Unable to resolve an opencode version (GitHub API and VERSION file both failed)."
+        log_err "Set OT_VERSION explicitly, e.g. OT_VERSION=2.5.1 ./install.sh"
+        return 1
+    fi
+
+    # The upstream musl build is dynamically linked against /lib/ld-musl-aarch64.so.1.
+    # Termux ships bionic, not musl: fail hard instead of installing a dead binary.
+    if [[ "${OT_VARIANT}" == "musl" && ! -x "$OT_PREFIX/lib/ld-musl-aarch64.so.1" ]]; then
+        log_err "musl variant selected, but no musl loader at $OT_PREFIX/lib/ld-musl-aarch64.so.1"
+        log_err "The upstream musl build is dynamically linked (PT_INTERP=/lib/ld-musl-aarch64.so.1)."
+        log_err "Provide a musl loader there, or use the default glibc variant: ./install.sh"
+        return 1
+    fi
 
     DOWNLOAD_TMP_DIR="$(mktemp -d)"
-
-    # Use a cleanup function with RETURN trap
-    cleanup() {
-        [[ -n "$DOWNLOAD_TMP_DIR" ]] && rm -rf "$DOWNLOAD_TMP_DIR"
-        DOWNLOAD_TMP_DIR=""
-    }
-    trap cleanup RETURN
+    trap download_cleanup RETURN
 
     local archive_file="$DOWNLOAD_TMP_DIR/archive.tar.gz"
     local sums_file="$DOWNLOAD_TMP_DIR/SHA256SUMS"
 
+    log_info "Resolved version: v$OT_VERSION (variant: ${OT_VARIANT:-glibc})"
     log_info "Fetching archive from $OT_BIN_URL"
-    curl -sSL "$OT_BIN_URL" -o "$archive_file"
+    if ! curl -fSL --retry 2 --max-time 300 "$OT_BIN_URL" -o "$archive_file"; then
+        log_err "Download failed: $OT_BIN_URL"
+        return 1
+    fi
 
     log_info "Fetching checksums from $OT_SUMS_URL"
-    curl -sSL "$OT_SUMS_URL" -o "$sums_file"
+    if ! curl -fSL --retry 2 --max-time 60 "$OT_SUMS_URL" -o "$sums_file"; then
+        log_err "Checksum file unavailable: $OT_SUMS_URL"
+        log_err "Refusing to continue without verification (fail-hard)."
+        return 1
+    fi
 
     log_info "Verifying SHA256 checksum..."
     local expected_hash
-    # Determine asset name based on variant
-    local asset_name="opencode-linux-arm64.tar.gz"
-    if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
-        asset_name="opencode-linux-arm64-musl.tar.gz"
-    fi
-    local expected_hash
-    expected_hash="$(grep "$asset_name" "$sums_file" | awk '{print $1}')"
+    expected_hash="$(grep -F " $OT_ASSET_NAME" "$sums_file" | awk '{print $1}' || true)"
 
     if [[ -z "$expected_hash" ]]; then
-        log_err "Failed to find $asset_name in $OT_SUMS_URL"
-        exit 1
+        log_err "$OT_ASSET_NAME not listed in $OT_SUMS_URL"
+        return 1
     fi
 
     local actual_hash
     actual_hash="$(sha256sum "$archive_file" | awk '{print $1}')"
 
     if [[ "$expected_hash" != "$actual_hash" ]]; then
-        log_err "Checksum mismatch!"
+        log_err "Checksum mismatch for $OT_ASSET_NAME"
         log_err "Expected: $expected_hash"
         log_err "Actual:   $actual_hash"
-        exit 1
+        return 1
     fi
 
     log_ok "Checksum verified: $actual_hash"
@@ -65,83 +134,18 @@ download_bin() {
     log_info "Extracting archive to $OT_BIN_DIR..."
     tar -xzf "$archive_file" -C "$OT_BIN_DIR"
 
-    if [[ -f "$OT_BIN_DIR/opencode" ]]; then
-        chmod +x "$OT_BIN_DIR/opencode"
+    if [[ ! -f "$OT_BIN_FILE" ]]; then
+        log_err "Archive did not contain the expected binary (opencode)."
+        return 1
     fi
+    chmod 755 "$OT_BIN_FILE"
 
-    # ========================================================================
-    # INSTALL SERVE-GUARDIAN WRAPPER (dynamically detects variant at runtime)
-    # ========================================================================
-    cat > "$OT_BIN_DIR/serve" << 'SERVEEOF'
-#!/data/data/com.termux/files/usr/bin/env bash
-# Serve-Guardian: Wrapper for opencode serve
-# Disables file watcher to prevent inotify errors on Android
-# Sanitizes environment for glibc/musl compatibility
-# Dynamically detects variant at runtime
+    install_serve_wrapper
+    install_runtime_scripts
 
-SCRIPT_DIR="/data/data/com.termux/files/usr/lib/opencode-v/bin"
-PREFIX="/data/data/com.termux/files/usr"
+    # Record the upstream version that is actually installed.
+    printf '%s\n' "$OT_VERSION" > "$OT_INSTALLED_VERSION_FILE"
 
-# Detect variant at runtime
-if [[ -f "$PREFIX/lib/ld-musl-aarch64.so.1" ]] || [[ -f "$PREFIX/lib/libc.musl-aarch64.so.1" ]]; then
-    # Verify musl dynamic linker actually works
-    if "$PREFIX/lib/ld-musl-aarch64.so.1" --version >/dev/null 2>&1; then
-        LD_PATH="$PREFIX/lib/ld-musl-aarch64.so.1"
-        LIB_PATH="$PREFIX/lib"
-    else
-        LD_PATH="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
-        LIB_PATH="$PREFIX/glibc/lib"
-    fi
-else
-    LD_PATH="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
-    LIB_PATH="$PREFIX/glibc/lib"
-fi
-
-# Unset Termux-injected environment variables that break glibc/musl
-unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_DEBUG_OUTPUT \
-      LD_BIND_NOW LD_PROFILE LD_ASSUME_KERNEL GLIBC_TUNABLES
-
-# Disable file watcher for Android/Termux stability
-export OPENCODE_DISABLE_FILEWATCHER=1
-
-# Execute via dynamic linker
-exec "$LD_PATH" --library-path "$SCRIPT_DIR:$LIB_PATH" "$SCRIPT_DIR/opencode" serve "$@"
-SERVEEOF
-    chmod +x "$OT_BIN_DIR/serve"
-
-    log_ok "Binary and Serve-Guardian wrapper successfully extracted."
-
-    # Copy doctor.sh from lib/ (not root) to the parent directory (so helper.c can find it at OT_BIN_DIR/../doctor.sh)
-    if [[ -f "$DL_DIR/doctor.sh" ]]; then
-        cp "$DL_DIR/doctor.sh" "$OT_BIN_DIR/../doctor.sh"
-        chmod +x "$OT_BIN_DIR/../doctor.sh"
-    fi
-
-    # Copy lib directory (env.sh, logging.sh) for doctor.sh
-    local parent_dir="$OT_BIN_DIR/.."
-    cp -a "$DL_DIR" "$parent_dir/lib"
-    chmod +x "$parent_dir/lib/env.sh" "$parent_dir/lib/logging.sh"
-
-    # Copy VERSION file
-    local script_dir
-    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-    if [[ -f "$script_dir/../VERSION" ]]; then
-        cp "$script_dir/../VERSION" "$parent_dir/VERSION"
-    fi
-
-    log_ok "Doctor script and lib installed."
-
-    # Copy migrate.sh to the parent directory (so helper.c can find it at OT_BIN_DIR/../migrate.sh)
-    if [[ -f "$DL_DIR/migrate.sh" ]]; then
-        cp "$DL_DIR/migrate.sh" "$OT_BIN_DIR/../migrate.sh"
-        chmod +x "$OT_BIN_DIR/../migrate.sh"
-    fi
-
-    # Copy migrate.sh to lib directory (so helper.c can find it at OT_BIN_DIR/../lib/migrate.sh)
-    if [[ -f "$DL_DIR/migrate.sh" ]]; then
-        cp "$DL_DIR/migrate.sh" "$parent_dir/lib/migrate.sh"
-        chmod +x "$parent_dir/lib/migrate.sh"
-    fi
-
-    log_ok "Migrate script installed."
+    log_ok "Binary, Serve-Guardian wrapper and runtime scripts installed."
+    return 0
 }

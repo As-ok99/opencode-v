@@ -47,7 +47,7 @@ jobs:
             <p>With glibc compatibility layer, Serve-Guardian wrapper, and full environment sanitization.</p>
 
             <h2>Quick Install</h2>
-            <pre><code>curl -fsSL https://raw.githubusercontent.com/As-ok99/opencode-v/main/install.sh | bash</code></pre>
+            <pre><code>curl -fsSL https://raw.githubusercontent.com/As-ok99/opencode-v/master/install.sh | bash</code></pre>
 
             <h2>Commands</h2>
             <ul>

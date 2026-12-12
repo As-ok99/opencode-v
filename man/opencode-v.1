@@ -1,16 +1,16 @@
 .\" opencode-v(1) - Native OpenCode Installer for Termux
 .\" Generated from markdown source
-.TH OPENCODE-V 1 "2024-12-07" "opencode-v 2.4.5" "User Commands"
+.TH OPENCODE-V 1 "2026-12-12" "opencode-v (Termux)" "User Commands"
 
 .SH NAME
-opencode-v \- Native OpenCode installer and runner for Termux (ARM64)
+opencode \- Native OpenCode installer and runner for Termux (ARM64)
 
 .SH SYNOPSIS
-.B opencode-v
+.B opencode
 [\fIcommand\fR] [\fIoptions\fR]
 
 .SH DESCRIPTION
-.B opencode-v
+.B opencode
 is a native installer and bootstrapper for running OpenCode (the AI coding agent)
 on Termux (Android ARM64). It provides a glibc compatibility layer that allows
 the upstream OpenCode binary (built for Linux/glibc) to run natively on Termux
@@ -27,40 +27,41 @@ The OpenCode ARM64 binary with shared libraries
 A Serve-Guardian wrapper for stable server operation on Android
 .IP \(bu 3
 Shell completions for bash, zsh, and fish
+.IP \(bu 3
+Health check (\fBopencode doctor\fR) and config migration (\fBopencode migrate\fR)
 
-.SH COMMANDS
+.SH INSTALLER COMMANDS
+These are run from the cloned repository:
 .TP
-.B install
-Install opencode-v from source (run \fB./install.sh\fR)
-
+.B ./install.sh
+Install opencode-v (supports bootstrap mode via curl | bash)
 .TP
-.B update
-Check for and apply updates (run \fB./update.sh\fR)
-
+.B ./update.sh [--force]
+Check for and apply updates; --force re-downloads and refreshes scripts
 .TP
-.B uninstall
-Remove opencode-v cleanly (run \fB./uninstall.sh\fR)
+.B ./uninstall.sh
+Remove opencode-v cleanly (prompts for config directory removal)
 
+.SH OPENCODE COMMANDS
+These are available after installation via the \fBopencode\fR command:
 .TP
 .B opencode
-Run OpenCode (main command, forwards to the bootstrapper)
-
+Run OpenCode (main command, forwards to the native bootstrapper)
 .TP
 .B opencode serve
 Start the OpenCode web UI server (with Serve-Guardian wrapper)
-
 .TP
 .B opencode doctor
 Run health checks on the installation
-
+.TP
+.B opencode migrate [command] [options]
+Config migration (status, run, rollback, verify, backup, list-backups)
 .TP
 .B opencode --help
 Show OpenCode help
-
 .TP
 .B opencode --version
 Show OpenCode version
-
 .TP
 .B opencode --completions <shell>
 Generate shell completion script (bash|zsh|fish)
@@ -70,35 +71,28 @@ See \fBopencode --help\fR for all available options.
 
 .SH FILES
 .TP
-.B /data/data/com.termux/files/usr/bin/opencode
+.B $PREFIX/bin/opencode
 Main bootstrapper executable
-
 .TP
-.B /data/data/com.termux/files/usr/lib/opencode-v/bin/opencode
+.B $PREFIX/lib/opencode-v/bin/opencode
 OpenCode ARM64 binary
-
 .TP
-.B /data/data/com.termux/files/usr/lib/opencode-v/bin/serve
+.B $PREFIX/lib/opencode-v/bin/serve
 Serve-Guardian wrapper script
-
 .TP
-.B /data/data/com.termux/files/usr/lib/opencode-v/lib/
-Shared library scripts (env.sh, logging.sh, etc.)
-
+.B $PREFIX/lib/opencode-v/lib/
+Shared library scripts (env.sh, logging.sh, doctor.sh, migrate.sh, etc.)
 .TP
-.B /data/data/com.termux/files/usr/share/bash-completion/completions/opencode
+.B $PREFIX/share/bash-completion/completions/opencode
 Bash completion script
-
 .TP
-.B /data/data/com.termux/files/usr/share/bash-completion/completions/_opencode
+.B $PREFIX/share/zsh/site-functions/_opencode
 Zsh completion script
-
 .TP
-.B /data/data/com.termux/files/usr/share/bash-completion/completions/opencode.fish
+.B $PREFIX/share/fish/vendor_completions.d/opencode.fish
 Fish completion script
-
 .TP
-.B /data/data/com.termux/files/usr/share/man/man1/opencode-v.1
+.B $PREFIX/share/man/man1/opencode-v.1
 This manual page
 
 .SH ENVIRONMENT
@@ -106,17 +100,14 @@ The bootstrapper sets up the following environment variables:
 .TP
 .B LD_LIBRARY_PATH
 Set to include glibc libraries and OpenCode binary directory
-
 .TP
 .B SSL_CERT_FILE
-Points to Termux CA certificates
-
+Points to Termux CA certificates ($PREFIX/etc/tls/cert.pem)
 .TP
 .B OPENCODE_DISABLE_FILEWATCHER=1
 Disables file watcher for Android compatibility
-
 .TP
-.B LD_PRELOAD, LD_LIBRARY_PATH, etc.
+.B LD_PRELOAD, LD_LIBRARY_PATH, LD_AUDIT, LD_DEBUG, etc.
 Unset to prevent Termux-exec interference with glibc
 
 .SH EXAMPLES
@@ -127,31 +118,36 @@ $ git clone https://github.com/As-ok99/opencode-v
 $ cd opencode-v
 $ ./install.sh
 .RE
-
+.TP
+.B One-line install (requires git)
+.RS
+$ curl -fsSL https://raw.githubusercontent.com/As-ok99/opencode-v/master/install.sh | bash
+.RE
 .TP
 .B Run OpenCode
 .RS
 $ opencode
 .RE
-
 .TP
 .B Start web UI server
 .RS
 $ opencode serve
 .RE
-
 .TP
 .B Check installation health
 .RS
 $ opencode doctor
 .RE
-
+.TP
+.B Config migration
+.RS
+$ opencode migrate
+.RE
 .TP
 .B Update to latest version
 .RS
 $ ./update.sh
 .RE
-
 .TP
 .B Uninstall
 .RS
@@ -177,7 +173,6 @@ Run \fBopencode doctor\fR to see full health report.
 
 .SH SEE ALSO
 .BR opencode (1),
-.BR opencode-serve (1),
 .BR termux (1),
 .BR glibc (7)
 

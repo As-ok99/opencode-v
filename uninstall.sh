@@ -3,48 +3,56 @@ set -euo pipefail
 IFS=$'\n\t'
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/env.sh
 source "$SCRIPT_DIR/lib/env.sh"
+# shellcheck source=lib/logging.sh
 source "$SCRIPT_DIR/lib/logging.sh"
+
+# Remove a single file, reporting it.
+remove_file() {
+    local path="$1"
+    if [[ -e "$path" || -L "$path" ]]; then
+        log_info "Removing $path..."
+        rm -f -- "$path"
+    fi
+}
+
+# Remove a directory tree, reporting it.
+remove_dir() {
+    local path="$1"
+    if [[ -d "$path" ]]; then
+        log_info "Removing $path..."
+        rm -rf -- "$path"
+    fi
+}
 
 main() {
     print_banner
     log_warn "Starting uninstallation for $OT_PROJECT_NAME..."
 
-    # Delete binary in $OT_PREFIX/bin
-    if [[ -f "$OT_PREFIX/bin/$OT_CMD_NAME" ]]; then
-        log_info "Removing executable $OT_PREFIX/bin/$OT_CMD_NAME..."
-        rm -f "$OT_PREFIX/bin/$OT_CMD_NAME"
-    fi
+    remove_file "$OT_HELPER_BIN"
+    remove_file "$OT_BASH_COMP_FILE"
+    remove_file "$OT_ZSH_COMP_FILE"
+    remove_file "$OT_FISH_COMP_FILE"
+    remove_file "$OT_MAN_FILE"
 
-    # Delete installation directories
-    if [[ -d "$OT_BIN_DIR" ]]; then
-        log_info "Removing $OT_BIN_DIR..."
-        rm -rf "$OT_BIN_DIR"
-    fi
+    remove_dir "$OT_DATA_DIR"
+    remove_dir "$OT_BASE_DIR"
 
-    if [[ -d "$OT_LIB_DIR" ]]; then
-        log_info "Removing $OT_LIB_DIR..."
-        rm -rf "$OT_LIB_DIR"
-    fi
+    # Drop now-empty parents only if they are empty.
+    rmdir "$OT_PREFIX/lib/$OT_PROJECT_NAME" 2>/dev/null || true
+    rmdir "$(dirname "$OT_BASH_COMP_FILE")" 2>/dev/null || true
+    rmdir "$(dirname "$OT_ZSH_COMP_FILE")" 2>/dev/null || true
+    rmdir "$(dirname "$OT_FISH_COMP_FILE")" 2>/dev/null || true
+    rmdir "$(dirname "$OT_MAN_FILE")" 2>/dev/null || true
 
-    if [[ -d "$OT_DATA_DIR" ]]; then
-        log_info "Removing $OT_DATA_DIR..."
-        rm -rf "$OT_DATA_DIR"
-    fi
-
-    # Remove parent lib dir if empty
-    local parent_lib="$OT_PREFIX/lib/$OT_PROJECT_NAME"
-    if [[ -d "$parent_lib" ]]; then
-        rmdir "$parent_lib" 2>/dev/null || true
-    fi
-
-    # Remove config dir (prompt or non-interactive)
+    # Config dir is user data: only remove when explicitly confirmed.
     if [[ -d "$OT_CONFIG_DIR" ]]; then
         if [[ -t 0 ]]; then
             echo -n "Do you want to remove configuration directory ($OT_CONFIG_DIR)? [y/N]: "
             read -r answer
             if [[ "$answer" =~ ^[Yy]$ ]]; then
-                rm -rf "$OT_CONFIG_DIR"
+                rm -rf -- "$OT_CONFIG_DIR"
                 log_ok "Removed configuration directory."
             else
                 log_info "Keeping configuration directory."
