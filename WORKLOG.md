@@ -154,6 +154,38 @@
 
 ---
 
+## 6.1) เซสชันแก้ซ้ำ 2026-12-13 — "เปิดไม่ขึ้น" + internal server spawn
+
+**อาการ:** `opencode models` / `auth list` / `stats` รายงาน `Server process exited with code 127` และ stderr: `serve: error while loading shared libraries: serve: cannot open shared object file` — TUI (`opencode` เปล่า) ใช้ service เดียวกันจึง "เปิดไม่ขึ้น" ในทางปฏิบัติ
+
+**Root cause (ยืนยันด้วย evidence จริง 3 ชั้น):**
+1. Repro ตรง: `ld-linux-aarch64.so.1 --library-path ... serve` ให้ message + exit 127 เหมือนเป๊ะ
+2. Bootstrapper เดิม exec ผ่าน loader → `/proc/self/exe` = **loader** (ไม่ใช่ binary)
+3. แกะ JS ที่ฝังใน binary: opencode spawn บริการเบื้องหลังด้วย `realPath(process.execPath)` + hardlink + `[<execPath>, "serve"]` → เมื่อ execPath = loader จึงได้ `[loader, "serve"]` → loader หาไฟล์ชื่อ `serve` ไม่เจอ → 127
+
+**Fix (3 ไฟล์):**
+- `lib/download.sh` — เพิ่ม `patch_binary()`: patchelf ตั้ง PT_INTERP → `$PREFIX/glibc/lib/ld-linux-aarch64.so.1` และ RPATH → `$PREFIX/glibc/lib` (ทำหลังตรวจ SHA256 ตาม R-20; musl-aware)
+- `src/helper.c` — เปลี่ยนเป็น **direct exec** `TARGET_BIN` (argv passthrough) เพื่อให้ `/proc/self/exe` = binary จริง; คง sanitize_env + ตรวจ error + errno ครบ (R-13)
+- `lib/deps.sh` — เพิ่ม `patchelf` ในรายการแพ็กเกจ
+
+**ผลทดสอบหลัง fix (evidence):**
+| รอบ | ผล | Evidence |
+|-----|-----|----------|
+| Static | PASS | `bash -n` 13 ไฟล์ · `clang -O2 -Wall -Wextra -Werror -fsyntax-only` clean |
+| Install (มี patch step) | PASS | `./install.sh` exit 0 · log: `Patching PT_INTERP/RPATH -> .../ld-linux-aarch64.so.1` |
+| ฟังก์ชันที่เคยพัง | PASS | `models` exit 0 (ลิสต์ได้) · `auth list` · `stats` · `session list` · `mcp list` ทั้งหมด exit 0 |
+| TUI (headless pty) | PASS | `script -qec "timeout 10 opencode"` → exit 124 (รันค้างจน timeout ไม่ crash) + render 10.4 KB escape codes, marker "OpenCode" ×9 |
+| LLM roundtrip | PASS* | `opencode run -m opencode/mimo-v2.6-flash-free` → ถึง agent + model จริง ตอบ quota "Free usage limit reached" (error ระดับบริการ ไม่ใช่ crash) |
+| serve | PASS | HTTP 200 ทั้ง `/` และ `/global/health` หลังแก้ + kill by PID |
+| Lifecycle | PASS | `update.sh` up-to-date · `uninstall.sh` สะอาด 6/6 · reinstall exit 0 · `models` ใช้ได้ทันที |
+| doctor | PASS | Passed 23 / Warnings 0 / Failed 0 |
+
+**Loop tracking เพิ่มเติม:** PT_INTERP/spawn พื้นที่เดียว แก้ 2 รอบ (รอบ 1: patch อย่างเดียวยังพังเพราะ bootstrapper ยัง exec ผ่าน loader — LD_DEBUG เผย LD_PRELOAD ของ Termux ต้องการ libc.so เป็น linker script; รอบ 2: เปลี่ยน bootstrapper เป็น direct exec → ปิด) — ไม่ถึงเกณฑ์ escalate
+
+**เกร็ดเทคนิค:** ทดสอบ binary patched แบบ exec ตรงจาก shell ต้อง `env -u LD_PRELOAD` — `libtermux-exec-ld-preload.so` (bionic) ถูก glibc loader โหลดแล้วไปตามหา `libc.so` ที่เป็น linker script → "invalid ELF header" ใน bootstrapper จริงไม่มีปัญหาเพราะ `sanitize_env()` unset LD_PRELOAD ก่อน execve อยู่แล้ว
+
+---
+
 ## 7) งานที่ยังเหลือ / ความเสี่ยง
 
 1. **ต้อง `git push`** — one-liner จาก raw URL จะยังได้โค้ดเก่าจนกว่าจะ push (repo default branch = `master`)

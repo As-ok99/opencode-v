@@ -145,27 +145,26 @@ int main(int argc, char *argv[]) {
     }
 
     /* ========================================================================
-     * PREPARE ARGUMENTS FOR DYNAMIC LINKER
-     * [0]ld.so, [1]target_bin, [2...argc]original_args, [argc+1]NULL
+     * EXEC TARGET DIRECTLY (argv passthrough)
+     * The payload was patched by lib/download.sh (patchelf): its PT_INTERP
+     * points at the Termux loader and RPATH finds the glibc libs. So we can
+     * execve it like a normal binary. This matters because exec'ing the
+     * loader directly would leave /proc/self/exe pointing at the loader, and
+     * opencode re-spawns its background server from process.execPath —
+     * spawning [loader, "serve"] fails with exit 127.
      * ======================================================================== */
-    char **new_argv = (char **)alloca((size_t)(argc + 2) * sizeof(char *));
+    char **new_argv = (char **)alloca((size_t)(argc + 1) * sizeof(char *));
     if (new_argv == NULL) {
         fprintf(stderr, "Error: stack allocation failed\n");
         return 1;
     }
 
-    new_argv[0] = ld_path;
-    new_argv[1] = (char *)TARGET_BIN;
-
-    for (int i = 1; i < argc; i++) {
-        new_argv[i + 1] = argv[i];
+    for (int i = 0; i < argc; i++) {
+        new_argv[i] = argv[i];
     }
-    new_argv[argc + 1] = NULL;
+    new_argv[argc] = NULL;
 
-    /* ========================================================================
-     * EXECUTE USING DYNAMIC LINKER (glibc or musl)
-     * ======================================================================== */
-    execv(ld_path, new_argv);
+    execv(TARGET_BIN, new_argv);
 
     /* If execv returns, it means an error occurred */
     fprintf(stderr, "Error: Failed to execute %s: %s\n", TARGET_BIN, strerror(errno));

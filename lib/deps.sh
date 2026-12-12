@@ -102,7 +102,7 @@ install_deps() {
     # Phase 2: remaining build/runtime tools.
     # ------------------------------------------------------------------
     local missing_pkgs=()
-    collect_missing_pkgs missing_pkgs clang curl tar jq sha256sum install awk file
+    collect_missing_pkgs missing_pkgs clang curl tar jq sha256sum install awk file patchelf
 
     if [[ ${#missing_pkgs[@]} -eq 0 ]]; then
         log_ok "All dependencies are already installed."

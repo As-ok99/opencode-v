@@ -61,6 +61,45 @@ SERVEEOF
     chmod 755 "$OT_BIN_DIR/serve"
 }
 
+# Patch the payload so the kernel can exec it directly on Android:
+# - PT_INTERP (/lib/ld-linux-aarch64.so.1) does not exist without root; repoint
+#   it at the Termux loader.
+# - RPATH lets that loader find the glibc libs without LD_LIBRARY_PATH games.
+# Must run AFTER checksum verification (R-20): we only patch verified bytes.
+# Direct exec keeps /proc/self/exe pointing at the real binary, which opencode
+# needs when it re-spawns itself (its background server). Invoking the loader
+# from our side would leave /proc/self/exe = loader and break that.
+patch_binary() {
+    local loader
+    local rpath
+    if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
+        loader="$OT_PREFIX/lib/ld-musl-aarch64.so.1"
+        rpath="$OT_PREFIX/lib"
+    else
+        loader="$OT_PREFIX/glibc/lib/ld-linux-aarch64.so.1"
+        rpath="$OT_PREFIX/glibc/lib"
+    fi
+
+    if ! command -v patchelf >/dev/null 2>&1; then
+        log_err "patchelf is required to make the binary directly executable."
+        log_err "Install it with: pkg install patchelf"
+        return 1
+    fi
+
+    if [[ ! -x "$loader" ]]; then
+        log_err "Dynamic linker not found: $loader"
+        log_err "Install the glibc layer: pkg install glibc-repo glibc"
+        return 1
+    fi
+
+    log_info "Patching PT_INTERP/RPATH -> $loader"
+    if ! patchelf --set-interpreter "$loader" --set-rpath "$rpath" "$OT_BIN_FILE"; then
+        log_err "patchelf failed on $OT_BIN_FILE"
+        return 1
+    fi
+    return 0
+}
+
 # Copy the runtime scripts that `opencode doctor` / `opencode migrate` need.
 install_runtime_scripts() {
     mkdir -p "$OT_BASE_DIR" "$OT_LIB_DIR"
@@ -139,6 +178,10 @@ download_bin() {
         return 1
     fi
     chmod 755 "$OT_BIN_FILE"
+
+    if ! patch_binary; then
+        return 1
+    fi
 
     install_serve_wrapper
     install_runtime_scripts
