@@ -294,44 +294,24 @@ run_doctor() {
         check_pass "Serve wrapper exists and executable"
 
         # Determine expected dynamic linker based on variant
-        local expected_ld="ld-linux-aarch64.so.1"
-        local expected_lib="glibc"
-        if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
-            expected_ld="ld-musl-aarch64.so.1"
-            expected_lib="musl"
+        # Validate wrapper content (direct-exec contract):
+        # 1. env sanitization (unset LD_PRELOAD ...)
+        # 2. OPENCODE_DISABLE_FILEWATCHER=1
+        # 3. `exec "$BIN" serve` — direct exec, NO loader routing
+        #    (binary is patchelf'd: PT_INTERP/RPATH point at the Termux loader;
+        #    going through a loader would break /proc/self/exe re-spawn)
+        if grep -q "OPENCODE_DISABLE_FILEWATCHER=1" "$OT_BIN_DIR/serve" && \
+           grep -q "unset LD_PRELOAD" "$OT_BIN_DIR/serve"; then
+            check_pass "Serve wrapper has correct environment sanitization"
+        else
+            check_warn "Serve wrapper missing required environment sanitization"
         fi
 
-        # Validate wrapper content (check for required patterns)
-        # For musl variant (static binary), skip dynamic linker checks but keep env sanitization
-        if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
-            # Musl: static binary, no dynamic linker needed
-            if grep -q "OPENCODE_DISABLE_FILEWATCHER=1" "$OT_BIN_DIR/serve" && \
-               grep -q "unset LD_PRELOAD" "$OT_BIN_DIR/serve"; then
-                check_pass "Serve wrapper has correct environment sanitization (musl static)"
-            else
-                check_warn "Serve wrapper missing required environment sanitization"
-            fi
+        if grep -q 'exec "$BIN" serve' "$OT_BIN_DIR/serve" && \
+           ! grep -q -- "--library-path" "$OT_BIN_DIR/serve"; then
+            check_pass "Serve wrapper execs the patchelf'd binary directly (no loader routing)"
         else
-            # Glibc: needs dynamic linker
-            if grep -q "OPENCODE_DISABLE_FILEWATCHER=1" "$OT_BIN_DIR/serve" && \
-               grep -q "$expected_ld" "$OT_BIN_DIR/serve" && \
-               grep -q "unset LD_PRELOAD" "$OT_BIN_DIR/serve"; then
-                check_pass "Serve wrapper has correct environment sanitization"
-            else
-                check_warn "Serve wrapper missing required environment sanitization"
-            fi
-        fi
-
-        # Check if wrapper uses correct dynamic linker (glibc only)
-        if [[ "${OT_VARIANT:-glibc}" == "glibc" ]]; then
-            if grep -q "$expected_ld" "$OT_BIN_DIR/serve" && \
-               grep -q "library-path" "$OT_BIN_DIR/serve"; then
-                check_pass "Serve wrapper uses $expected_lib dynamic linker correctly"
-            else
-                check_warn "Serve wrapper may not use $expected_lib dynamic linker correctly"
-            fi
-        else
-            check_info "Serve wrapper dynamic linker check skipped (musl static binary)"
+            check_warn "Serve wrapper does not exec the binary directly (loader routing detected)"
         fi
     else
         check_warn "Serve wrapper not available for test"
