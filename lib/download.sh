@@ -45,17 +45,10 @@ if [[ ! -x "$BIN" ]]; then
     exit 127
 fi
 
-# Prefer a working dynamic linker when one is installed.
-for candidate in \
-    "$PREFIX/lib/ld-musl-aarch64.so.1" \
-    "$PREFIX/glibc/lib/ld-linux-aarch64.so.1"; do
-    if [[ -x "$candidate" ]]; then
-        libdir="$(dirname "$candidate")"
-        exec "$candidate" --library-path "$SCRIPT_DIR:$libdir" "$BIN" serve "$@"
-    fi
-done
-
-# Fallback: static binary / no explicit loader.
+# The binary is patchelf'd (PT_INTERP + RPATH): exec it DIRECTLY so
+# /proc/self/exe stays the real binary. opencode re-spawns its background
+# server from process.execPath — invoking the loader here would leave
+# /proc/self/exe pointing at the loader and break that re-spawn (exit 127).
 exec "$BIN" serve "$@"
 SERVEEOF
     chmod 755 "$OT_BIN_DIR/serve"

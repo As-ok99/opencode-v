@@ -9,15 +9,10 @@ jobs:
     name: Publish Documentation
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      pages: write
-      id-token: write
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v4
 
       - name: Build documentation
         run: |
@@ -72,7 +67,8 @@ jobs:
           ┌─────────────────────────────────────────────┐
           │  Modular Shell (install/update/uninstall)   │
           │              ↓                              │
-          │  Native C Bootstrapper (execve + glibc)     │
+          │  Native C Bootstrapper (direct exec,        │
+          │  patched PT_INTERP via patchelf)            │
           │              ↓                              │
           │  OpenCode (ARM64 binary)                    │
           └─────────────────────────────────────────────┘
@@ -87,22 +83,15 @@ jobs:
           </html>
           EOF
 
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+      # Single Pages mechanism for this repo: push to the gh-pages branch
+      # (same as deb-build.yml). GitHub Pages source must be set to
+      # "Deploy from a branch: gh-pages /(root)".
+      # keep_files: true preserves the apt-repo/ subtree that deb-build.yml
+      # publishes; keep_files is NOT set on the apt workflow so stale docs
+      # are impossible while APT files survive.
+      - name: Deploy documentation to gh-pages
+        uses: peaceiris/actions-gh-pages@v4
         with:
-          path: _site
-
-  deploy:
-    name: Deploy to GitHub Pages
-    needs: publish-docs
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./_site
+          keep_files: true

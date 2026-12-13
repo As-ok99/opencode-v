@@ -374,6 +374,8 @@ jobs:
             --batch --yes --passphrase "${{ secrets.GPG_PASSPHRASE }}" \
             --pinentry-mode loopback --output dists/stable/InRelease --sign dists/stable/Release
 
+      # No force_orphan: publish.yml also writes to gh-pages (docs at root).
+      # With destination_dir set, only the apt-repo/ subtree is managed.
       - name: Deploy APT repository to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4
         if: github.ref_type == 'tag'
@@ -381,5 +383,4 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./apt-repo
           destination_dir: apt-repo
-          force_orphan: true
           publish_branch: gh-pages

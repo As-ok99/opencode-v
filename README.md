@@ -21,7 +21,7 @@
 |-----------|------------|
 | **Dual Variant** | รองรับ **glibc** (default) และ **musl** (ต้องมี musl loader) |
 | **Auto Version** | ดึง version ล่าสุดจาก GitHub API `releases/latest` อัตโนมัติ |
-| **Native Bootstrapper** | C helper (`helper.c`) → `execve` ผ่าน dynamic linker ที่ตรง variant |
+| **Native Bootstrapper** | C helper (`helper.c`) → `execve` binary โดยตรง (patchelf ตั้ง PT_INTERP/RPATH ให้ชี้ loader ของ Termux) |
 | **Serve-Guardian** | Wrapper `serve` inject `OPENCODE_DISABLE_FILEWATCHER=1` + sanitize env |
 | **Full Env Sanitizer** | `unsetenv()` 9 ตัวแปร (LD_PRELOAD, LD_LIBRARY_PATH, LD_AUDIT, …) |
 | **SSL/TLS Ready** | `SSL_CERT_FILE` ชี้ไปที่ Termux `cert.pem` |
@@ -76,13 +76,13 @@ flowchart TB
     subgraph BOOT["⚙️ Native C Bootstrapper"]
         direction TB
         HELPER["src/helper.c<br/>runtime variant detect<br/>9× unsetenv + SSL"]
-        EXEC["execve()<br/>glibc / musl linker"]
+        EXEC["execve()<br/>direct (patched PT_INTERP)"]
     end
 
     subgraph BIN["📦 opencode Binary"]
         direction TB
         BIN_MAIN["opencode<br/>ARM64 binary"]
-        BIN_SERVE["serve<br/>Serve-Guardian wrapper<br/>dynamic linker detect"]
+        BIN_SERVE["serve<br/>Serve-Guardian wrapper<br/>direct exec + env sanitize"]
     end
 
     subgraph FS["💾 Installed Filesystem"]
@@ -136,9 +136,9 @@ flowchart TB
 | | `lib/completions.sh` | Generate bash/zsh/fish completions |
 | | `lib/doctor.sh` | Health checks (libc, paths, versions, network, serve wrapper) |
 | | `lib/migrate.sh` | Config migration v1→v2, backup/restore |
-| **Bootstrapper** | `src/helper.c` | Runtime variant detect → pick linker → `unsetenv` 9 vars → `execve` |
+| **Bootstrapper** | `src/helper.c` | Runtime variant detect → `unsetenv` 9 vars → `execve` binary โดยตรง (PT_INTERP/RPATH ถูก patchelf ไว้แล้ว) |
 | **Binary** | `opencode` | ARM64 binary (glibc, หรือ musl เมื่อมี loader) |
-| | `serve` | Wrapper: detects linker at runtime, sanitizes env, disables filewatcher |
+| | `serve` | Wrapper: direct exec (ไม่ผ่าน loader), sanitizes env, disables filewatcher |
 | **Filesystem** | `$PREFIX/bin/opencode` | Installed native bootstrapper |
 | | `$PREFIX/lib/opencode-v/` | Binary, libs, VERSION, doctor.sh, migrate.sh |
 | | `$PREFIX/share/man/man1/opencode-v.1` | Manual page |
@@ -266,25 +266,18 @@ $PREFIX/
 ```mermaid
 sequenceDiagram
     participant User
-    participant CLI as opencode-v (bootstrapper)
+    participant CLI as opencode (bootstrapper)
     participant Helper as helper.c
-    participant Linker as Dynamic Linker
     participant Binary as opencode binary
 
     User->>CLI: opencode [args]
     CLI->>Helper: execve(helper)
-    Helper->>Helper: detect_variant()<br/>(check ld-musl / ld-linux)
-    alt musl variant
-        Helper->>Linker: ld-musl-aarch64.so.1
-        Linker->>Binary: exec (musl dynamic)
-    else glibc variant
-        Helper->>Linker: ld-linux-aarch64.so.1
-        Linker->>Binary: exec (glibc)
-    end
+    Helper->>Helper: unsetenv 9 vars<br/>LD_PRELOAD, LD_LIBRARY_PATH,<br/>LD_AUDIT, LD_DEBUG,<br/>LD_DEBUG_OUTPUT, LD_BIND_NOW,<br/>LD_PROFILE, LD_ASSUME_KERNEL,<br/>GLIBC_TUNABLES
+    Helper->>Helper: setenv SSL_CERT_FILE<br/>OPENCODE_DISABLE_FILEWATCHER=1
+    Helper->>Binary: execve (direct — PT_INTERP/RPATH<br/>ถูก patchelf ตั้งให้ชี้ loader ของ Termux)
     Binary-->>User: OpenCode running
 
-    Note over Helper: unsetenv 9 vars<br/>LD_PRELOAD, LD_LIBRARY_PATH,<br/>LD_AUDIT, LD_DEBUG,<br/>LD_DEBUG_OUTPUT, LD_BIND_NOW,<br/>LD_PROFILE, LD_ASSUME_KERNEL,<br/>GLIBC_TUNABLES
-    Note over Helper: setenv SSL_CERT_FILE<br/>OPENCODE_DISABLE_FILEWATCHER=1
+    Note over Binary: /proc/self/exe = ตัว binary จริง<br/>(จำเป็น: opencode spawn บริการเบื้องหลัง<br/>จาก process.execPath — ถ้าผ่าน loader<br/>จะกลายเป็น [loader, serve] แล้ว exit 127)
 ```
 
 ---

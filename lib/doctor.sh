@@ -19,6 +19,14 @@ fi
 source "$LIB_DIR/env.sh"
 source "$LIB_DIR/logging.sh"
 
+# Sanitize Termux loader variables: when doctor.sh is run DIRECTLY from a
+# Termux shell (bash $PREFIX/lib/opencode-v/doctor.sh), LD_PRELOAD points at
+# a bionic library that the glibc/musl loader cannot parse. The installed
+# binary is patchelf'd (PT_INTERP/RPATH), so doctor must not inherit those
+# variables either — otherwise its version checks silently degrade.
+unset LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT LD_DEBUG LD_DEBUG_OUTPUT \
+      LD_BIND_NOW LD_PROFILE LD_ASSUME_KERNEL GLIBC_TUNABLES
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -156,18 +164,9 @@ run_doctor() {
         if [[ -f "$OT_BIN_DIR/opencode" && -x "$OT_BIN_DIR/opencode" ]]; then
             check_pass "opencode binary: $OT_BIN_DIR/opencode"
 
-            # Use correct dynamic linker based on variant
-            local ld_path lib_path bin_version
-            if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
-                ld_path="$PREFIX/lib/ld-musl-aarch64.so.1"
-                lib_path="$PREFIX/lib"
-                # musl build ships a static binary: run it directly
-                bin_version=$("$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
-            else
-                ld_path="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
-                lib_path="$PREFIX/glibc/lib"
-                bin_version=$("$ld_path" --library-path "$OT_BIN_DIR:$lib_path" "$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
-            fi
+            # The binary is patchelf'd (PT_INTERP/RPATH) — run it directly.
+            local bin_version
+            bin_version=$("$OT_BIN_DIR/opencode" --version 2>/dev/null | head -1 || echo "unknown")
             check_info "Binary version: $bin_version (variant: ${OT_VARIANT:-glibc})"
         else
             check_fail "opencode binary missing or not executable"
@@ -252,16 +251,9 @@ run_doctor() {
         local latest_version
         latest_version=$(curl -sSL "https://api.github.com/repos/$OT_GH_REPO/releases/latest" 2>/dev/null | grep -o '"tag_name": *"[^"]*"' | cut -d'"' -f4 | sed 's/^v//' || echo "")
         if [[ -n "$latest_version" ]]; then
-            local installed_version="unknown"
-            # For musl variant, the binary is statically linked and can run directly
-            if [[ "${OT_VARIANT:-glibc}" == "musl" ]]; then
-                installed_version=$("$OT_BIN_DIR/opencode" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || echo "")
-            else
-                local ld_path="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
-                local lib_path="$PREFIX/glibc/lib"
-                local installed_version
-                installed_version=$("$ld_path" --library-path "$OT_BIN_DIR:$lib_path" "$OT_BIN_DIR/opencode" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || echo "")
-            fi
+            local installed_version
+            # Binary is patchelf'd — a direct run works for every variant.
+            installed_version=$("$OT_BIN_DIR/opencode" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || echo "")
             if [[ -n "$installed_version" && "$installed_version" == "$latest_version" ]]; then
                 check_pass "Version up-to-date: $installed_version (latest: $latest_version)"
             elif [[ -n "$installed_version" ]]; then

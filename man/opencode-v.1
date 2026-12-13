@@ -20,7 +20,7 @@ The package consists of:
 .IP \(bu 3
 A modular shell installer (\fBinstall.sh\fR, \fBupdate.sh\fR, \fBuninstall.sh\fR)
 .IP \(bu 3
-A native C bootstrapper (\fBhelper.c\fR) that uses glibc dynamic linker
+A native C bootstrapper (\fBhelper.c\fR) that execs the PT_INTERP-patched binary directly (patchelf + glibc RPATH)
 .IP \(bu 3
 The OpenCode ARM64 binary with shared libraries
 .IP \(bu 3
