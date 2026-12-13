@@ -2,7 +2,14 @@
 set -Eeuo pipefail
 IFS=$'\n\t'
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# `curl .../install.sh | bash` runs this script from STDIN: BASH_SOURCE[0] is
+# UNSET there (and $0 is just "bash"), so it must never be referenced unguarded
+# under `set -u`. Resolve the script dir only when a real file backs us.
+SELF_PATH="${BASH_SOURCE[0]:-}"
+SCRIPT_DIR=""
+if [[ -n "$SELF_PATH" && -f "$SELF_PATH" ]]; then
+    SCRIPT_DIR="$(cd "$(dirname "$SELF_PATH")" && pwd)"
+fi
 LIB_DIR="$SCRIPT_DIR/lib"
 
 # ---------------------------------------------------------------------------
